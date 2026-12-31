@@ -68,13 +68,17 @@ jobs:
 
       - name: Decode release keystore (optional)
         id: keystore
-        if: env.KEYSTORE_BASE64 != ''
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         shell: bash
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/release.keystore"
-          echo "path=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_OUTPUT"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${RUNNER_TEMP}/release.keystore"
+            echo "path=${RUNNER_TEMP}/release.keystore" >> "$GITHUB_OUTPUT"
+            echo "Release keystore decoded."
+          else
+            echo "KEYSTORE_BASE64 not set; falling back to debug signing."
+          fi
 
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
