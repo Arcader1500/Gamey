@@ -1,14 +1,15 @@
 # Gamey — 100% Offline Mini-Games App
 
-**Gamey** is a self-contained, **100% offline** multi-game Android app built with **Kotlin**, **Jetpack Compose**, and **Material 3**. It implements the modular plugin architecture and 4 shared pure-Kotlin core engines from the **58-game Offline Games App Blueprint**, shipping with 4 playable starter games ready to run with zero network access.
+**Gamey** is a self-contained multi-game Android app built with **Kotlin**, **Jetpack Compose**, and **Material 3**. It pairs a distraction-free 4-surface UI ([`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)) with the modular plugin architecture and 4 shared pure-Kotlin core engines from the **58-game Blueprint**, shipping with 4 playable starter games.
 
 ---
 
-## 100% Offline Guarantee
+## Architecture Highlights
 
+- **Material 3 / Material You UI:** Dynamic Color on Android 12+ with a slate-indigo fallback palette, a dedicated colorblind-safe 8-color semantic game palette (`LocalGamePalette`), `LocalGameHaptics`, a Pre-Game Launch Sheet (`PreGameSheet`), and gameplay statistics tucked cleanly inside Settings.
 - **Zero network permissions:** `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE` are explicitly omitted from [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xml).
 - **Zero ads, analytics, or telemetry:** All game generation, AI search, shuffling, scoring, and stats persistence run strictly on-device.
-- **Local persistence:** High scores, wins, play counts, and per-difficulty records are stored locally via `OfflineGameStatsStore` (`SharedPreferences`, zero-KSP) behind the Room-ready `GameStatsRepository` interface.
+- **Local persistence:** Preferences are stored via `AppPreferencesRepository`, and high scores, wins, play counts, and per-difficulty records are stored via `OfflineGameStatsStore` (`SharedPreferences`, zero-KSP) behind the Room-ready `GameStatsRepository` interface.
 
 ---
 
@@ -17,7 +18,7 @@
 | Game | Category | Mode | Tiers | Engine |
 | :-- | :-- | :-- | :-- | :-- |
 | **Sudoku** | Logic & Grid | Solo | 5 (`EASY`–`ULTRA_HARD`) | Grid & Logic |
-| **Tic Tac Toe** | Board & Strategy | Vs. Bot & Local 2P | 4 (`EASY`–`EXTRA_HARD`) | Game-Tree Search AI |
+| **Tic Tac Toe** | Board & Strategy | Vs. Bot & Pass & Play | 4 (`EASY`–`EXTRA_HARD`) | Game-Tree Search AI |
 | **Snake** | Arcade & Physics | Solo | 4 (`EASY`–`EXTRA_HARD`) | Physics & Grid |
 | **Solitaire** | Card & Dice | Solo | 4 (`EASY`–`EXTRA_HARD`) | Card & Deck |
 
@@ -59,8 +60,8 @@ Gamey/
 │       ├── MainActivity.kt          # Compose host & navigation
 │       ├── registry/                # GameCategory, DifficultyTier, MiniGame, GameRegistry
 │       ├── core/
-│       │   ├── ui/                  # Theme, GameHud, DifficultySelectorDialog, HomeScreen
-│       │   ├── data/                # GameStatsRepository, OfflineGameStatsStore
+│       │   ├── ui/                  # Theme, LocalGamePalette, LocalGameHaptics, GameHud, HomeScreen, PreGameSheet, SettingsScreen, StatisticsScreen
+│       │   ├── data/                # AppPreferencesRepository, GameStatsRepository, OfflineGameStatsStore
 │       │   └── engine/              # Pure-Kotlin shared engines: grid, physics, ai, cards
 │       └── games/
 │           ├── logic/sudoku/        # SudokuEngine, SudokuGame, SudokuScreen
@@ -96,7 +97,8 @@ git push origin v1.0.0
 
 ## Documentation
 
-- [**Architecture**](docs/ARCHITECTURE.md) — Modular Android architecture, Plugin/Registry pattern, persistence & Room migration path, zero-`INTERNET` policy, and Mermaid diagram.
+- [**Design System & UI/UX Guide**](docs/DESIGN_SYSTEM.md) — Core principles, Material 3 / semantic in-game palette, typography/shape tokens, haptics, 4 UI surfaces, copy rules, and new-game UI checklist.
+- [**Architecture**](docs/ARCHITECTURE.md) — Modular Android architecture, 4 UI surfaces, Plugin/Registry pattern, persistence & Room migration path, zero-`INTERNET` policy, and Mermaid diagram.
 - [**Core Game Engines & Plugin Guide**](docs/GAME_ENGINES.md) — API reference for the 4 shared pure-Kotlin engines and a step-by-step guide to adding a new mini-game.
 - [**Implemented Starter Games**](docs/GAMES.md) — Mechanics, controls, difficulty tables, and test coverage for Sudoku, Tic Tac Toe, Snake, and Solitaire.
 - [**Blueprint Summary (58 Games)**](docs/BLUEPRINT_SUMMARY.md) — Difficulty paradigms and implementation status tracker across all 7 categories.

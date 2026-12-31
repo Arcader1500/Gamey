@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
@@ -49,14 +48,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gamey.offline.core.engine.grid.GridDirection
+import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
 import com.gamey.offline.core.ui.HudStatPill
+import com.gamey.offline.core.ui.LocalGameHaptics
+import com.gamey.offline.core.ui.LocalGamePalette
 import com.gamey.offline.registry.DifficultyTier
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -74,29 +75,42 @@ fun SnakeScreen(
     var recordedRun by remember(engine) { mutableStateOf(false) }
 
     val colorScheme = MaterialTheme.colorScheme
+    val palette = LocalGamePalette.current
+    val haptics = LocalGameHaptics.current
+
     val boardBg = colorScheme.surfaceVariant
     val boardLine = colorScheme.outline.copy(alpha = 0.2f)
-    val snakeHeadColor = Color(0xFF4AE3B5)
-    val snakeBodyColor = Color(0xFF22B58B)
-    val foodColor = Color(0xFFFF5C77)
-    val obstacleColor = Color(0xFF64748B)
+    val snakeHeadColor = palette.accentTeal
+    val snakeBodyColor = palette.accentTeal.copy(alpha = 0.78f)
+    val foodColor = palette.accentCoral
+    val foodHighlightColor = palette.neutralPieceLight.copy(alpha = 0.5f)
+    val obstacleColor = colorScheme.outline
+    val eyeColor = palette.neutralPieceDark
     val wallBorderColor = if (snapshot.wrapAround) {
-        snakeHeadColor.copy(alpha = 0.45f)
+        palette.accentTeal.copy(alpha = 0.45f)
     } else {
-        Color(0xFFFF6B81)
+        palette.accentCoral
     }
 
     LaunchedEffect(engine, snapshot.status, snapshot.tickIntervalMs) {
         if (snapshot.status == SnakeStatus.RUNNING) {
             delay(snapshot.tickIntervalMs)
+            val prevApples = snapshot.applesEaten
             val next = engine.step()
             snapshot = next
             if (next.score > bestScore) {
                 bestScore = next.score
             }
-            if ((next.status == SnakeStatus.GAME_OVER || next.status == SnakeStatus.WON) && !recordedRun) {
+            if (next.status == SnakeStatus.WON && !recordedRun) {
                 recordedRun = true
-                onScoreRecorded(next.score, next.status == SnakeStatus.WON)
+                haptics.winComplete()
+                onScoreRecorded(next.score, true)
+            } else if (next.status == SnakeStatus.GAME_OVER && !recordedRun) {
+                recordedRun = true
+                haptics.invalidAction()
+                onScoreRecorded(next.score, false)
+            } else if (next.applesEaten > prevApples) {
+                haptics.moveSnap()
             }
         }
     }
@@ -112,11 +126,7 @@ fun SnakeScreen(
         }
     }
 
-    val subtitle = buildString {
-        append("${snapshot.cols}×${snapshot.rows}")
-        append(if (snapshot.wrapAround) " • Wrap" else " • Walls")
-        if (snapshot.obstacles.isNotEmpty()) append(" • Pillars")
-    }
+    val subtitle = difficulty.displayName + (if (snapshot.wrapAround) " • Wrap" else " • Walls")
 
     Scaffold(
         topBar = {
@@ -125,6 +135,8 @@ fun SnakeScreen(
                 difficulty = difficulty,
                 subtitle = subtitle,
                 onExit = onExit,
+                rulesSummary = SnakeGame.rulesSummary,
+                onRestart = { restart() },
                 actions = {
                     IconButton(onClick = { showDpad = !showDpad }) {
                         Icon(
@@ -147,12 +159,6 @@ fun SnakeScreen(
                                 Icons.Rounded.PlayArrow
                             },
                             contentDescription = if (snapshot.status == SnakeStatus.RUNNING) "Pause" else "Play"
-                        )
-                    }
-                    IconButton(onClick = { restart() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Restart"
                         )
                     }
                 }
@@ -267,7 +273,7 @@ fun SnakeScreen(
                                 center = center
                             )
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.45f),
+                                color = foodHighlightColor,
                                 radius = radius * 0.25f,
                                 center = Offset(center.x - radius * 0.28f, center.y - radius * 0.28f)
                             )
@@ -302,8 +308,8 @@ fun SnakeScreen(
                                     GridDirection.UP -> Offset(cx - dx, cy - dy) to Offset(cx + dx, cy - dy)
                                     else -> Offset(cx - dx, cy + dy) to Offset(cx + dx, cy + dy)
                                 }
-                                drawCircle(Color(0xFF0B0F1A), eyeR, e1)
-                                drawCircle(Color(0xFF0B0F1A), eyeR, e2)
+                                drawCircle(eyeColor, eyeR, e1)
+                                drawCircle(eyeColor, eyeR, e2)
                             }
                         }
                     }
@@ -346,6 +352,7 @@ fun SnakeScreen(
         val won = snapshot.status == SnakeStatus.WON
         AlertDialog(
             onDismissRequest = {},
+            shape = GameDialogShape,
             title = {
                 Text(if (won) "Board Cleared!" else "Game Over")
             },
@@ -363,7 +370,7 @@ fun SnakeScreen(
             },
             dismissButton = {
                 TextButton(onClick = onExit) {
-                    Text("Exit")
+                    Text("Done")
                 }
             }
         )

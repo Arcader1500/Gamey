@@ -22,11 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -48,7 +44,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gamey.offline.core.ui.GameHud
+import com.gamey.offline.core.ui.GamePalette
 import com.gamey.offline.core.ui.HudStatPill
+import com.gamey.offline.core.ui.LocalGameHaptics
+import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.PillShape
 import com.gamey.offline.registry.DifficultyTier
 import kotlinx.coroutines.delay
 
@@ -59,6 +59,9 @@ fun TicTacToeScreen(
     onExit: () -> Unit,
     onScoreRecorded: (score: Long, won: Boolean) -> Unit
 ) {
+    val palette = LocalGamePalette.current
+    val haptics = LocalGameHaptics.current
+
     var gameState by remember { mutableStateOf(TicTacToeState()) }
     var xWins by remember { mutableIntStateOf(0) }
     var oWins by remember { mutableIntStateOf(0) }
@@ -78,13 +81,15 @@ fun TicTacToeScreen(
         if (!isBotTurn) return@LaunchedEffect
         delay(280L)
         val move = TicTacToeBot.chooseMove(gameState, difficulty) ?: return@LaunchedEffect
+        haptics.moveSnap()
         gameState = gameState.applyMove(move)
     }
 
-    // Update session tally and persist score when a match ends.
+    // Update session tally, fire haptic, and persist score when a match ends.
     LaunchedEffect(gameState.isTerminal) {
         if (gameState.isTerminal && !matchRecorded) {
             matchRecorded = true
+            haptics.winComplete()
             when (gameState.winner) {
                 TicTacToeState.PLAYER_X -> xWins++
                 TicTacToeState.PLAYER_O -> oWins++
@@ -118,16 +123,9 @@ fun TicTacToeScreen(
             title = "Tic Tac Toe",
             difficulty = difficulty,
             onExit = onExit,
-            subtitle = if (vsBot) "Vs. Bot" else "Local 2P",
-            actions = {
-                IconButton(onClick = ::resetBoard) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Restart match",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
+            subtitle = if (vsBot) "Vs. Bot • ${difficulty.displayName}" else "Pass & Play",
+            rulesSummary = TicTacToeGame.rulesSummary,
+            onRestart = ::resetBoard
         )
 
         Column(
@@ -161,11 +159,11 @@ fun TicTacToeScreen(
 
             // Turn / status banner
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = PillShape,
                 color = when (gameState.winner) {
-                    TicTacToeState.PLAYER_X -> MaterialTheme.colorScheme.primaryContainer
-                    TicTacToeState.PLAYER_O -> MaterialTheme.colorScheme.errorContainer
-                    else -> MaterialTheme.colorScheme.surfaceVariant
+                    TicTacToeState.PLAYER_X -> palette.accentBlue.copy(alpha = 0.16f)
+                    TicTacToeState.PLAYER_O -> palette.accentCoral.copy(alpha = 0.16f)
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 }
             ) {
                 Text(
@@ -173,8 +171,8 @@ fun TicTacToeScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = when (gameState.winner) {
-                        TicTacToeState.PLAYER_X -> MaterialTheme.colorScheme.onPrimaryContainer
-                        TicTacToeState.PLAYER_O -> MaterialTheme.colorScheme.onErrorContainer
+                        TicTacToeState.PLAYER_X -> palette.accentBlue
+                        TicTacToeState.PLAYER_O -> palette.accentCoral
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
@@ -184,9 +182,11 @@ fun TicTacToeScreen(
             // Crisp animated 3x3 board
             TicTacToeBoard(
                 state = gameState,
+                palette = palette,
                 enabled = !gameState.isTerminal && !isBotTurn,
                 onCellClick = { index ->
                     if (!gameState.isTerminal && !isBotTurn && gameState.board[index] == TicTacToeState.EMPTY) {
+                        haptics.moveSnap()
                         gameState = gameState.applyMove(index)
                     }
                 },
@@ -212,25 +212,18 @@ fun TicTacToeScreen(
                     ) {
                         OutlinedButton(
                             onClick = onExit,
+                            shape = PillShape,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Exit")
+                            Text("Done")
                         }
                         Button(
                             onClick = ::resetBoard,
+                            shape = PillShape,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Play Again")
                         }
-                    }
-                }
-
-                if (!gameState.isTerminal) {
-                    OutlinedButton(
-                        onClick = ::resetBoard,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Restart Round")
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -242,16 +235,17 @@ fun TicTacToeScreen(
 @Composable
 private fun TicTacToeBoard(
     state: TicTacToeState,
+    palette: GamePalette,
     enabled: Boolean,
     onCellClick: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val xColor = MaterialTheme.colorScheme.primary
-    val oColor = MaterialTheme.colorScheme.tertiary
+    val xColor = palette.accentBlue
+    val oColor = palette.accentCoral
     val winLineColor = when (state.winner) {
         TicTacToeState.PLAYER_X -> xColor
         TicTacToeState.PLAYER_O -> oColor
-        else -> MaterialTheme.colorScheme.primary
+        else -> palette.accentBlue
     }
     val winningCells = state.winningLine?.toSet() ?: emptySet()
     val winProgress by animateFloatAsState(

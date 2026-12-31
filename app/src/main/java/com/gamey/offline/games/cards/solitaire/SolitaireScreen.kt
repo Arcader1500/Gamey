@@ -22,15 +22,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -45,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -52,8 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamey.offline.core.engine.cards.Card
 import com.gamey.offline.core.engine.cards.Suit
+import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
 import com.gamey.offline.core.ui.HudStatPill
+import com.gamey.offline.core.ui.LocalGameHaptics
+import com.gamey.offline.core.ui.LocalGamePalette
 import com.gamey.offline.registry.DifficultyTier
 import kotlinx.coroutines.delay
 
@@ -70,11 +72,36 @@ fun SolitaireScreen(
     var autoCompleting by remember(engine) { mutableStateOf(false) }
     var recordedWin by remember(engine) { mutableStateOf(false) }
 
-    val feltBg = Color(0xFF0E4A36)
-    val slotBg = Color(0xFF093627)
-    val slotBorder = Color(0xFF287559)
-    val highlightGold = Color(0xFFFFD166)
-    val hintCyan = Color(0xFF4AE3B5)
+    val colorScheme = MaterialTheme.colorScheme
+    val palette = LocalGamePalette.current
+    val haptics = LocalGameHaptics.current
+    val isDark = colorScheme.surface.luminance() < 0.5f
+
+    val feltBg = if (isDark) {
+        lerp(colorScheme.surfaceContainerLowest, palette.accentSage, 0.22f)
+    } else {
+        lerp(colorScheme.surfaceContainerLow, palette.accentSage, 0.24f)
+    }
+    val slotBg = if (isDark) {
+        lerp(feltBg, Color.Black, 0.24f)
+    } else {
+        lerp(feltBg, palette.accentSage, 0.14f)
+    }
+    val slotBorder = palette.accentSage.copy(alpha = if (isDark) 0.45f else 0.55f)
+    val slotLabelColor = colorScheme.onSurface.copy(alpha = 0.45f)
+    val cardBackOuter = lerp(palette.accentBlue, Color(0xFF0F2647), 0.35f)
+    val cardBackInner = lerp(cardBackOuter, Color.Black, 0.22f)
+    val cardFaceBg = palette.neutralPieceLight
+    val cardBorderDefault = palette.neutralPieceDark.copy(alpha = 0.22f)
+    val redSuitColor = if (isDark) {
+        lerp(palette.accentCoral, Color(0xFF7A1C12), 0.32f)
+    } else {
+        palette.accentCoral
+    }
+    val blackSuitColor = palette.neutralPieceDark
+    val selectedColor = palette.accentAmber
+    val hintColor = palette.accentTeal
+    val exhaustedColor = palette.accentCoral
 
     fun syncState() {
         val next = engine.state()
@@ -82,6 +109,7 @@ fun SolitaireScreen(
         if (next.isWon && !recordedWin) {
             recordedWin = true
             autoCompleting = false
+            haptics.winComplete()
             onScoreRecorded(next.score, true)
         }
     }
@@ -115,18 +143,21 @@ fun SolitaireScreen(
         if (currentSelection == location) {
             // Tapping the same card twice attempts an auto-move
             if (engine.autoMoveFrom(location)) {
+                haptics.moveSnap()
                 selected = null
                 syncState()
             } else {
+                haptics.invalidAction()
                 selected = null
             }
             return
         }
         if (engine.move(currentSelection, location)) {
+            haptics.moveSnap()
             selected = null
             syncState()
         } else {
-            selected = when (location) {
+            val nextSelection = when (location) {
                 is CardLocation.Foundation -> if (state.foundations[location.index].isNotEmpty()) location else null
                 CardLocation.Waste -> if (state.waste.isNotEmpty()) location else null
                 is CardLocation.Tableau -> {
@@ -135,6 +166,10 @@ fun SolitaireScreen(
                 }
                 CardLocation.Stock -> null
             }
+            if (nextSelection == null) {
+                haptics.invalidAction()
+            }
+            selected = nextSelection
         }
     }
 
@@ -142,7 +177,10 @@ fun SolitaireScreen(
         hintMove = null
         selected = null
         if (engine.autoMoveFrom(location)) {
+            haptics.moveSnap()
             syncState()
+        } else {
+            haptics.invalidAction()
         }
     }
 
@@ -163,14 +201,17 @@ fun SolitaireScreen(
                 difficulty = difficulty,
                 subtitle = subtitle,
                 onExit = onExit,
-                actions = {
-                    IconButton(onClick = { newDeal() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "New Deal"
-                        )
+                onUndo = {
+                    selected = null
+                    hintMove = null
+                    if (engine.undo()) {
+                        haptics.moveSnap()
+                        syncState()
                     }
-                }
+                },
+                undoEnabled = state.canUndo && !autoCompleting,
+                rulesSummary = SolitaireGame.rulesSummary,
+                onRestart = { newDeal() }
             )
         }
     ) { padding ->
@@ -232,12 +273,18 @@ fun SolitaireScreen(
                             height = cardHeight,
                             slotBg = slotBg,
                             slotBorder = slotBorder,
-                            hintColor = hintCyan,
+                            hintColor = hintColor,
+                            exhaustedColor = exhaustedColor,
+                            cardBackOuter = cardBackOuter,
+                            resetIconColor = colorScheme.onSurface.copy(alpha = 0.72f),
                             onClick = {
                                 selected = null
                                 hintMove = null
                                 if (engine.drawFromStock()) {
+                                    haptics.moveSnap()
                                     syncState()
+                                } else {
+                                    haptics.invalidAction()
                                 }
                             }
                         )
@@ -252,8 +299,13 @@ fun SolitaireScreen(
                             height = cardHeight,
                             slotBg = slotBg,
                             slotBorder = slotBorder,
-                            selectedColor = highlightGold,
-                            hintColor = hintCyan,
+                            slotLabelColor = slotLabelColor,
+                            cardFaceBg = cardFaceBg,
+                            cardBorderDefault = cardBorderDefault,
+                            redSuitColor = redSuitColor,
+                            blackSuitColor = blackSuitColor,
+                            selectedColor = selectedColor,
+                            hintColor = hintColor,
                             onTap = {
                                 if (state.waste.isNotEmpty()) {
                                     handleTapLocation(CardLocation.Waste)
@@ -281,8 +333,13 @@ fun SolitaireScreen(
                                 height = cardHeight,
                                 slotBg = slotBg,
                                 slotBorder = slotBorder,
-                                selectedColor = highlightGold,
-                                hintColor = hintCyan,
+                                slotLabelColor = slotLabelColor,
+                                cardFaceBg = cardFaceBg,
+                                cardBorderDefault = cardBorderDefault,
+                                redSuitColor = redSuitColor,
+                                blackSuitColor = blackSuitColor,
+                                selectedColor = selectedColor,
+                                hintColor = hintColor,
                                 onClick = { handleTapLocation(loc) }
                             )
                         }
@@ -310,8 +367,15 @@ fun SolitaireScreen(
                                 faceUpStep = faceUpStep,
                                 slotBg = slotBg,
                                 slotBorder = slotBorder,
-                                selectedColor = highlightGold,
-                                hintColor = hintCyan,
+                                slotLabelColor = slotLabelColor,
+                                cardBackOuter = cardBackOuter,
+                                cardBackInner = cardBackInner,
+                                cardFaceBg = cardFaceBg,
+                                cardBorderDefault = cardBorderDefault,
+                                redSuitColor = redSuitColor,
+                                blackSuitColor = blackSuitColor,
+                                selectedColor = selectedColor,
+                                hintColor = hintColor,
                                 onEmptyTap = {
                                     handleTapLocation(CardLocation.Tableau(colIndex, 0))
                                 },
@@ -335,20 +399,6 @@ fun SolitaireScreen(
                     .padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilledTonalButton(
-                    onClick = {
-                        selected = null
-                        hintMove = null
-                        if (engine.undo()) syncState()
-                    },
-                    enabled = state.canUndo && !autoCompleting,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Undo", maxLines = 1)
-                }
-
                 FilledTonalButton(
                     onClick = {
                         val hint = engine.findHint()
@@ -381,6 +431,7 @@ fun SolitaireScreen(
     if (state.isWon) {
         AlertDialog(
             onDismissRequest = {},
+            shape = GameDialogShape,
             title = { Text("You Won!") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -390,12 +441,12 @@ fun SolitaireScreen(
             },
             confirmButton = {
                 Button(onClick = { newDeal() }) {
-                    Text("New Deal")
+                    Text("Play Again")
                 }
             },
             dismissButton = {
                 TextButton(onClick = onExit) {
-                    Text("Exit")
+                    Text("Done")
                 }
             }
         )
@@ -413,6 +464,9 @@ private fun StockPileView(
     slotBg: Color,
     slotBorder: Color,
     hintColor: Color,
+    exhaustedColor: Color,
+    cardBackOuter: Color,
+    resetIconColor: Color,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(7.dp)
@@ -420,7 +474,7 @@ private fun StockPileView(
         modifier = Modifier
             .size(width, height)
             .clip(shape)
-            .background(if (count > 0) Color(0xFF1D4E89) else slotBg)
+            .background(if (count > 0) cardBackOuter else slotBg)
             .border(
                 width = if (highlighted) 2.5.dp else 1.5.dp,
                 color = if (highlighted) hintColor else slotBorder,
@@ -440,7 +494,7 @@ private fun StockPileView(
                 if (passesRemaining != null) {
                     Text(
                         text = "${passesRemaining}p",
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = Color.White.copy(alpha = 0.78f),
                         fontSize = 9.sp
                     )
                 }
@@ -448,7 +502,7 @@ private fun StockPileView(
         } else {
             Text(
                 text = if (exhausted) "✕" else "↻",
-                color = if (exhausted) Color(0xFFFF6B81) else Color(0xFFB5E4D2),
+                color = if (exhausted) exhaustedColor else resetIconColor,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -466,6 +520,11 @@ private fun WastePileView(
     height: Dp,
     slotBg: Color,
     slotBorder: Color,
+    slotLabelColor: Color,
+    cardFaceBg: Color,
+    cardBorderDefault: Color,
+    redSuitColor: Color,
+    blackSuitColor: Color,
     selectedColor: Color,
     hintColor: Color,
     onTap: () -> Unit,
@@ -474,7 +533,7 @@ private fun WastePileView(
     val topCard = waste.lastOrNull()
     Box(modifier = Modifier.size(width, height)) {
         if (topCard == null) {
-            EmptySlotBox(width, height, slotBg, slotBorder, "")
+            EmptySlotBox(width, height, slotBg, slotBorder, slotLabelColor, "")
         } else {
             if (drawMode == DrawMode.DRAW_3 && waste.size >= 2) {
                 CardFaceView(
@@ -483,6 +542,10 @@ private fun WastePileView(
                     height = height,
                     selected = false,
                     highlighted = false,
+                    cardFaceBg = cardFaceBg,
+                    cardBorderDefault = cardBorderDefault,
+                    redSuitColor = redSuitColor,
+                    blackSuitColor = blackSuitColor,
                     selectedColor = selectedColor,
                     hintColor = hintColor,
                     modifier = Modifier.offset(x = (-4).dp),
@@ -496,6 +559,10 @@ private fun WastePileView(
                 height = height,
                 selected = selected,
                 highlighted = highlighted,
+                cardFaceBg = cardFaceBg,
+                cardBorderDefault = cardBorderDefault,
+                redSuitColor = redSuitColor,
+                blackSuitColor = blackSuitColor,
                 selectedColor = selectedColor,
                 hintColor = hintColor,
                 onTap = onTap,
@@ -515,6 +582,11 @@ private fun FoundationSlotView(
     height: Dp,
     slotBg: Color,
     slotBorder: Color,
+    slotLabelColor: Color,
+    cardFaceBg: Color,
+    cardBorderDefault: Color,
+    redSuitColor: Color,
+    blackSuitColor: Color,
     selectedColor: Color,
     hintColor: Color,
     onClick: () -> Unit
@@ -525,6 +597,7 @@ private fun FoundationSlotView(
             height = height,
             slotBg = slotBg,
             slotBorder = if (highlighted) hintColor else slotBorder,
+            labelColor = slotLabelColor,
             label = suitHint.symbol,
             modifier = Modifier.clickable(onClick = onClick)
         )
@@ -535,6 +608,10 @@ private fun FoundationSlotView(
             height = height,
             selected = selected,
             highlighted = highlighted,
+            cardFaceBg = cardFaceBg,
+            cardBorderDefault = cardBorderDefault,
+            redSuitColor = redSuitColor,
+            blackSuitColor = blackSuitColor,
             selectedColor = selectedColor,
             hintColor = hintColor,
             onTap = onClick,
@@ -556,6 +633,13 @@ private fun TableauColumnView(
     faceUpStep: Dp,
     slotBg: Color,
     slotBorder: Color,
+    slotLabelColor: Color,
+    cardBackOuter: Color,
+    cardBackInner: Color,
+    cardFaceBg: Color,
+    cardBorderDefault: Color,
+    redSuitColor: Color,
+    blackSuitColor: Color,
     selectedColor: Color,
     hintColor: Color,
     onEmptyTap: () -> Unit,
@@ -568,6 +652,7 @@ private fun TableauColumnView(
             height = height,
             slotBg = slotBg,
             slotBorder = if (isTargetHint) hintColor else slotBorder,
+            labelColor = slotLabelColor,
             label = "K",
             modifier = Modifier.clickable(onClick = onEmptyTap)
         )
@@ -593,6 +678,8 @@ private fun TableauColumnView(
                 CardBackView(
                     width = width,
                     height = height,
+                    outerColor = cardBackOuter,
+                    innerColor = cardBackInner,
                     modifier = Modifier.offset(y = currentOffset)
                 )
             } else {
@@ -602,6 +689,10 @@ private fun TableauColumnView(
                     height = height,
                     selected = isSelected,
                     highlighted = isHinted,
+                    cardFaceBg = cardFaceBg,
+                    cardBorderDefault = cardBorderDefault,
+                    redSuitColor = redSuitColor,
+                    blackSuitColor = blackSuitColor,
                     selectedColor = selectedColor,
                     hintColor = hintColor,
                     modifier = Modifier.offset(y = currentOffset),
@@ -620,6 +711,7 @@ private fun EmptySlotBox(
     height: Dp,
     slotBg: Color,
     slotBorder: Color,
+    labelColor: Color,
     label: String,
     modifier: Modifier = Modifier
 ) {
@@ -635,7 +727,7 @@ private fun EmptySlotBox(
         if (label.isNotEmpty()) {
             Text(
                 text = label,
-                color = Color.White.copy(alpha = 0.35f),
+                color = labelColor,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -647,6 +739,8 @@ private fun EmptySlotBox(
 private fun CardBackView(
     width: Dp,
     height: Dp,
+    outerColor: Color,
+    innerColor: Color,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(7.dp)
@@ -654,7 +748,7 @@ private fun CardBackView(
         modifier = modifier
             .size(width, height)
             .clip(shape)
-            .background(Color(0xFF1D4E89))
+            .background(outerColor)
             .border(1.dp, Color.White.copy(alpha = 0.7f), shape)
             .padding(3.dp)
     ) {
@@ -662,7 +756,7 @@ private fun CardBackView(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(4.dp))
-                .background(Color(0xFF153A67))
+                .background(innerColor)
                 .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(4.dp))
         )
     }
@@ -676,6 +770,10 @@ private fun CardFaceView(
     height: Dp,
     selected: Boolean,
     highlighted: Boolean,
+    cardFaceBg: Color,
+    cardBorderDefault: Color,
+    redSuitColor: Color,
+    blackSuitColor: Color,
     selectedColor: Color,
     hintColor: Color,
     modifier: Modifier = Modifier,
@@ -683,11 +781,11 @@ private fun CardFaceView(
     onDoubleTap: (() -> Unit)?
 ) {
     val shape = RoundedCornerShape(7.dp)
-    val inkColor = if (card.isRed) Color(0xFFD32F2F) else Color(0xFF141B2D)
+    val inkColor = if (card.isRed) redSuitColor else blackSuitColor
     val borderColor = when {
         selected -> selectedColor
         highlighted -> hintColor
-        else -> Color(0xFFCBD5E1)
+        else -> cardBorderDefault
     }
     val borderWidth = if (selected || highlighted) 2.5.dp else 1.dp
 
@@ -704,7 +802,7 @@ private fun CardFaceView(
         modifier = modifier
             .size(width, height)
             .clip(shape)
-            .background(Color(0xFFFDFDFD))
+            .background(cardFaceBg)
             .border(borderWidth, borderColor, shape)
             .then(clickModifier)
             .padding(horizontal = 3.dp, vertical = 2.dp)

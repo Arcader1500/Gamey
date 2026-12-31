@@ -14,39 +14,39 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesomeMotion
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.SmartToy
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Style
-import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,237 +54,218 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.gamey.offline.core.data.GameStats
 import com.gamey.offline.registry.DifficultyTier
 import com.gamey.offline.registry.GameCategory
 import com.gamey.offline.registry.MiniGame
 
 /**
- * Main offline arcade dashboard displaying category filters, aggregate stats,
- * and game cards with persisted high scores and win counts.
+ * Minimalist catalog home screen featuring a pinned top bar with inline search,
+ * pill category filters, and an adaptive grid of clean game cards.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     games: List<MiniGame>,
-    statsMap: Map<String, GameStats>,
-    difficultyHighScoreProvider: (gameId: String, difficulty: DifficultyTier) -> Long,
-    isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit,
+    savedGameIds: Set<String>,
+    lastDifficultyProvider: (gameId: String) -> DifficultyTier?,
+    lastVsBotProvider: (gameId: String) -> Boolean?,
+    onSaveLaunchPreference: (gameId: String, difficulty: DifficultyTier, vsBot: Boolean) -> Unit,
+    onClearSavedState: (gameId: String) -> Unit,
+    onOpenSettings: () -> Unit,
     onLaunchGame: (game: MiniGame, difficulty: DifficultyTier, vsBot: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedCategory by remember { mutableStateOf<GameCategory?>(null) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var pendingGame by remember { mutableStateOf<MiniGame?>(null) }
+
+    val focusRequester = remember { FocusRequester() }
+    val haptics = LocalGameHaptics.current
 
     val availableCategories = remember(games) {
         games.map { it.category }.distinct()
     }
-    val visibleGames = remember(games, selectedCategory) {
-        if (selectedCategory == null) games else games.filter { it.category == selectedCategory }
+    val visibleGames = remember(games, selectedCategory, searchQuery) {
+        val trimmed = searchQuery.trim()
+        games.filter { game ->
+            val matchesCategory = selectedCategory == null || game.category == selectedCategory
+            val matchesQuery = trimmed.isEmpty() ||
+                game.title.contains(trimmed, ignoreCase = true) ||
+                game.category.displayName.contains(trimmed, ignoreCase = true) ||
+                game.category.shortLabel.contains(trimmed, ignoreCase = true)
+            matchesCategory && matchesQuery
+        }
     }
 
-    val totalWins = remember(statsMap) { statsMap.values.sumOf { it.wins } }
-    val totalPlayed = remember(statsMap) { statsMap.values.sumOf { it.gamesPlayed } }
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            focusRequester.requestFocus()
+        }
+    }
 
-    Surface(
+    Scaffold(
         modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                title = {
+                    if (searchExpanded) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 4.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search games",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    color = MaterialTheme.colorScheme.onBackground
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Games",
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                    }
+                },
+                actions = {
+                    if (searchExpanded) {
+                        IconButton(
+                            onClick = {
+                                if (searchQuery.isNotEmpty()) {
+                                    searchQuery = ""
+                                } else {
+                                    searchExpanded = false
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close search"
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = { searchExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search games"
+                            )
+                        }
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Settings"
+                        )
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(innerPadding)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                DashboardHeader(
-                    isDarkTheme = isDarkTheme,
-                    onToggleTheme = onToggleTheme
-                )
-            }
+            CategoryFilterRow(
+                categories = availableCategories,
+                selected = selectedCategory,
+                onSelect = { category ->
+                    haptics.moveSnap()
+                    selectedCategory = category
+                }
+            )
 
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SummaryStatsBar(
-                    gameCount = games.size,
-                    totalWins = totalWins,
-                    totalPlayed = totalPlayed
-                )
-            }
-
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                CategoryFilterRow(
-                    categories = availableCategories,
-                    selected = selectedCategory,
-                    onSelect = { selectedCategory = it }
-                )
-            }
-
-            items(items = visibleGames, key = { it.id }) { game ->
-                val stats = statsMap[game.id] ?: GameStats(gameId = game.id)
-                GameCard(
-                    game = game,
-                    stats = stats,
-                    onClick = { pendingGame = game }
-                )
-            }
-
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                OfflineFooterBanner(totalGames = games.size)
+            if (visibleGames.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No matching games found.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 156.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 24.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(items = visibleGames, key = { it.id }) { game ->
+                        GameGridCard(
+                            game = game,
+                            inProgress = game.id in savedGameIds,
+                            onClick = {
+                                haptics.moveSnap()
+                                pendingGame = game
+                            }
+                        )
+                    }
+                }
             }
         }
     }
 
     pendingGame?.let { game ->
-        DifficultySelectorDialog(
+        val hasSavedState = game.id in savedGameIds
+        PreGameSheet(
             game = game,
-            difficultyHighScoreProvider = { tier -> difficultyHighScoreProvider(game.id, tier) },
+            lastDifficulty = lastDifficultyProvider(game.id),
+            lastVsBot = lastVsBotProvider(game.id),
+            hasSavedState = hasSavedState,
             onDismiss = { pendingGame = null },
-            onLaunch = { difficulty, vsBot ->
+            onSaveLaunchPreference = { difficulty, vsBot ->
+                onSaveLaunchPreference(game.id, difficulty, vsBot)
+            },
+            onLaunch = { difficulty, vsBot, startNew ->
+                if (startNew && hasSavedState) {
+                    onClearSavedState(game.id)
+                }
                 pendingGame = null
                 onLaunchGame(game, difficulty, vsBot)
             }
         )
     }
-}
-
-@Composable
-private fun DashboardHeader(
-    isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.SportsEsports,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Gamey",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WifiOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "OFFLINE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-            }
-            Text(
-                text = "Pocket arcade. Zero network. Pure play.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        IconButton(
-            onClick = onToggleTheme,
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Icon(
-                imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                contentDescription = "Toggle theme",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SummaryStatsBar(
-    gameCount: Int,
-    totalWins: Int,
-    totalPlayed: Int
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SummaryStatItem(label = "Games", value = gameCount.toString())
-            VerticalStatDivider()
-            SummaryStatItem(label = "Wins", value = totalWins.toString())
-            VerticalStatDivider()
-            SummaryStatItem(label = "Played", value = totalPlayed.toString())
-        }
-    }
-}
-
-@Composable
-private fun SummaryStatItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun VerticalStatDivider() {
-    Box(
-        modifier = Modifier
-            .width(1.dp)
-            .height(28.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant)
-    )
 }
 
 @Composable
@@ -294,31 +275,52 @@ private fun CategoryFilterRow(
     onSelect: (GameCategory?) -> Unit
 ) {
     LazyRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(vertical = 4.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
     ) {
         item {
             FilterChip(
                 selected = selected == null,
                 onClick = { onSelect(null) },
-                label = { Text("All") },
-                shape = RoundedCornerShape(12.dp),
+                label = {
+                    Text(
+                        text = "All",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                },
+                shape = PillShape,
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected == null,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant
                 )
             )
         }
         items(categories) { category ->
-            val accent = categoryAccentColor(category)
+            val isSelected = selected == category
             FilterChip(
-                selected = selected == category,
-                onClick = { onSelect(if (selected == category) null else category) },
-                label = { Text(category.displayName) },
-                shape = RoundedCornerShape(12.dp),
+                selected = isSelected,
+                onClick = { onSelect(if (isSelected) null else category) },
+                label = {
+                    Text(
+                        text = category.shortLabel,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                },
+                shape = PillShape,
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = accent.copy(alpha = 0.22f),
-                    selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isSelected,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant
                 )
             )
         }
@@ -326,59 +328,50 @@ private fun CategoryFilterRow(
 }
 
 @Composable
-private fun GameCard(
+private fun GameGridCard(
     game: MiniGame,
-    stats: GameStats,
+    inProgress: Boolean,
     onClick: () -> Unit
 ) {
-    val accent = categoryAccentColor(game.category)
+    val palette = LocalGamePalette.current
+    val accent = categoryAccentColor(game.category, palette)
 
-    Surface(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .height(148.dp)
+            .clip(GameCardShape)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shape = GameCardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        )
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = gameCategoryIcon(game.category),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "${game.supportedDifficulties.size} TIERS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Icon(
+                    imageVector = gameCategoryIcon(game.category),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(28.dp)
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -387,82 +380,27 @@ private fun GameCard(
                 text = game.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = game.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.height(34.dp)
-            )
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (game.supportsVsBot) {
-                    MiniTag(icon = Icons.Rounded.SmartToy, label = "Bot", tint = accent)
-                }
-                if (game.supportsLocal2P) {
-                    MiniTag(icon = Icons.Rounded.Group, label = "2P", tint = accent)
-                }
-                if (!game.supportsVsBot && !game.supportsLocal2P) {
+            if (inProgress) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = game.category.displayName,
+                        text = "In Progress",
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = ArcadeAmber,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = if (stats.highScore > 0L) stats.highScore.toString() else "—",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.EmojiEvents,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
-                    Text(
-                        text = "${stats.wins}W",
-                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -471,66 +409,12 @@ private fun GameCard(
     }
 }
 
-@Composable
-private fun MiniTag(
-    icon: ImageVector,
-    label: String,
-    tint: Color
-) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(tint.copy(alpha = 0.14f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(11.dp)
-        )
-        Spacer(modifier = Modifier.width(3.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = tint
-        )
-    }
-}
-
-@Composable
-private fun OfflineFooterBanner(totalGames: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 14.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.WifiOff,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = "$totalGames games playable offline • Zero internet permission • Local progress saved on device.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-private fun gameCategoryIcon(category: GameCategory): ImageVector = when (category) {
+internal fun gameCategoryIcon(category: GameCategory): ImageVector = when (category) {
     GameCategory.LOGIC_GRID -> Icons.Rounded.GridOn
     GameCategory.SORTING_SPATIAL -> Icons.Rounded.Extension
     GameCategory.MERGE_FALLING -> Icons.Rounded.AutoAwesomeMotion
     GameCategory.BOARD_STRATEGY -> Icons.Rounded.Psychology
     GameCategory.CARD_DICE -> Icons.Rounded.Style
-    GameCategory.WORD_MEMORY -> Icons.Rounded.Extension
+    GameCategory.WORD_MEMORY -> Icons.Rounded.TextFields
     GameCategory.ARCADE_PHYSICS -> Icons.Rounded.Bolt
 }

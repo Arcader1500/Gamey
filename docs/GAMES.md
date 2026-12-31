@@ -1,11 +1,11 @@
 # Implemented Starter Games
 
-Gamey ships with **4 playable starter mini-games** — one representative title from each of the 4 shared core engines:
+Gamey ships with **4 playable starter mini-games** — one representative title from each of the 4 shared core engines. All four games follow the [**Design System**](DESIGN_SYSTEM.md): each defines a concise `rulesSummary`, renders gameplay pieces using `LocalGamePalette`, emits tactile feedback via `LocalGameHaptics`, uses the shared `GameHud` with a Quick Rules help trigger, and displays `GameDialogShape` terminal dialogs with `Play Again` / `Done`.
 
 | Game | ID | Category | Mode | Difficulty Tiers | Engine |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | **Sudoku** | `sudoku` | Logic & Grid | Solo | 5 (`EASY`–`ULTRA_HARD`) | Grid & Logic (`core/engine/grid`) |
-| **Tic Tac Toe** | `tic_tac_toe` | Board & Strategy | Vs. Bot & Local 2P | 4 (`EASY`–`EXTRA_HARD`) | Game-Tree Search AI (`core/engine/ai`) |
+| **Tic Tac Toe** | `tic_tac_toe` | Board & Strategy | Vs. Bot & Pass & Play | 4 (`EASY`–`EXTRA_HARD`) | Game-Tree Search AI (`core/engine/ai`) |
 | **Snake** | `snake` | Arcade & Physics | Solo | 4 (`EASY`–`EXTRA_HARD`) | Physics & Grid (`core/engine/physics`, `grid`) |
 | **Solitaire** | `solitaire` | Card & Dice | Solo | 4 (`EASY`–`EXTRA_HARD`) | Card & Deck (`core/engine/cards`) |
 
@@ -48,7 +48,7 @@ Gamey ships with **4 playable starter mini-games** — one representative title 
 - **Core Engine:** `core/engine/ai` (`TurnGameState`, `MinimaxEngine`, `EpsilonGreedyPolicy`)
 
 ### Mechanics & Controls
-- Classic 3×3 alignment game supporting both **Vs. Bot** and **Local 2P** pass-and-play modes.
+- Classic 3×3 alignment game supporting both **Vs. Bot** and **Pass & Play** modes (per the *Silent Utility* copy rule in [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md)).
 - Crisp animated X/O strokes, animated winning-line strike-through, turn indicator, session score tally pills, and instant restart/exit controls.
 - Calls `onScoreRecorded(score, won)` using `matchScore` upon match completion.
 

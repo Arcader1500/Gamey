@@ -19,16 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -53,8 +50,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamey.offline.core.engine.grid.CellPos
+import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
+import com.gamey.offline.core.ui.GamePalette
 import com.gamey.offline.core.ui.HudStatPill
+import com.gamey.offline.core.ui.LocalGameHaptics
+import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.PillShape
 import com.gamey.offline.registry.DifficultyTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -66,6 +68,9 @@ fun SudokuScreen(
     onExit: () -> Unit,
     onScoreRecorded: (score: Long, won: Boolean) -> Unit
 ) {
+    val palette = LocalGamePalette.current
+    val haptics = LocalGameHaptics.current
+
     var gameNumber by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<SudokuState?>(null) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
@@ -92,14 +97,17 @@ fun SudokuScreen(
         }
     }
 
-    // Record score exactly once when solved.
+    // Record score and fire completion haptic exactly once when solved.
     LaunchedEffect(state?.isSolved) {
         val current = state ?: return@LaunchedEffect
         if (current.isSolved && !scoreSubmitted) {
             scoreSubmitted = true
+            haptics.winComplete()
             onScoreRecorded(current.computeScore(elapsedSeconds), true)
         }
     }
+
+    val currentState = state
 
     Column(
         modifier = Modifier
@@ -110,19 +118,19 @@ fun SudokuScreen(
             title = "Sudoku",
             difficulty = difficulty,
             onExit = onExit,
-            subtitle = "9×9 Classic",
-            actions = {
-                IconButton(onClick = { gameNumber++ }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "New game",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+            subtitle = difficulty.displayName,
+            onUndo = {
+                val active = state ?: return@GameHud
+                if (active.undoStack.isNotEmpty() && !active.isSolved) {
+                    haptics.moveSnap()
+                    state = SudokuEngine.undo(active)
                 }
-            }
+            },
+            undoEnabled = currentState != null && currentState.undoStack.isNotEmpty() && !currentState.isSolved,
+            rulesSummary = SudokuGame.rulesSummary,
+            onRestart = { gameNumber++ }
         )
 
-        val currentState = state
         if (currentState == null) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -178,7 +186,11 @@ fun SudokuScreen(
             // Interactive 9x9 Sudoku board
             SudokuBoard(
                 state = currentState,
-                onCellClick = { pos -> state = SudokuEngine.selectCell(currentState, pos) },
+                palette = palette,
+                onCellClick = { pos ->
+                    haptics.moveSnap()
+                    state = SudokuEngine.selectCell(currentState, pos)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
@@ -194,32 +206,34 @@ fun SudokuScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     SudokuToolButton(
-                        icon = Icons.AutoMirrored.Rounded.Undo,
-                        label = "Undo",
-                        enabled = currentState.undoStack.isNotEmpty() && !currentState.isSolved,
-                        active = false,
-                        onClick = { state = SudokuEngine.undo(currentState) }
-                    )
-                    SudokuToolButton(
                         icon = Icons.Rounded.Backspace,
                         label = "Erase",
                         enabled = currentState.selected != null && !currentState.isSolved,
                         active = false,
-                        onClick = { state = SudokuEngine.eraseSelected(currentState) }
+                        onClick = {
+                            haptics.moveSnap()
+                            state = SudokuEngine.eraseSelected(currentState)
+                        }
                     )
                     SudokuToolButton(
                         icon = Icons.Rounded.Edit,
                         label = if (currentState.isNotesMode) "Notes ON" else "Notes",
                         enabled = !currentState.isSolved,
                         active = currentState.isNotesMode,
-                        onClick = { state = SudokuEngine.toggleNotesMode(currentState) }
+                        onClick = {
+                            haptics.moveSnap()
+                            state = SudokuEngine.toggleNotesMode(currentState)
+                        }
                     )
                     SudokuToolButton(
                         icon = Icons.Rounded.Lightbulb,
                         label = "Hint",
                         enabled = !currentState.isSolved,
                         active = false,
-                        onClick = { state = SudokuEngine.applyHint(currentState) }
+                        onClick = {
+                            haptics.moveSnap()
+                            state = SudokuEngine.applyHint(currentState)
+                        }
                     )
                 }
 
@@ -235,7 +249,18 @@ fun SudokuScreen(
                         val highlighted = selectedValue == digit
 
                         Surface(
-                            onClick = { state = SudokuEngine.enterDigit(currentState, digit) },
+                            onClick = {
+                                val next = SudokuEngine.enterDigit(currentState, digit)
+                                val selectedPos = currentState.selected
+                                val hasNewConflict = next.mistakes > currentState.mistakes ||
+                                    (selectedPos != null && selectedPos in next.conflicts && selectedPos !in currentState.conflicts)
+                                if (hasNewConflict) {
+                                    haptics.invalidAction()
+                                } else if (next != currentState) {
+                                    haptics.moveSnap()
+                                }
+                                state = next
+                            },
                             enabled = !isComplete && !currentState.isSolved,
                             shape = RoundedCornerShape(10.dp),
                             color = when {
@@ -282,7 +307,9 @@ fun SudokuScreen(
             val finalScore = currentState.computeScore(elapsedSeconds)
             AlertDialog(
                 onDismissRequest = {},
-                title = { Text("Puzzle Solved!") },
+                shape = GameDialogShape,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = { Text("Puzzle Solved") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Difficulty: ${difficulty.displayName}")
@@ -294,18 +321,24 @@ fun SudokuScreen(
                             text = "Score: $finalScore",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = palette.accentSage
                         )
                     }
                 },
                 confirmButton = {
-                    Button(onClick = { gameNumber++ }) {
-                        Text("New Game")
+                    Button(
+                        onClick = { gameNumber++ },
+                        shape = PillShape
+                    ) {
+                        Text("Play Again")
                     }
                 },
                 dismissButton = {
-                    OutlinedButton(onClick = onExit) {
-                        Text("Exit")
+                    OutlinedButton(
+                        onClick = onExit,
+                        shape = PillShape
+                    ) {
+                        Text("Done")
                     }
                 }
             )
@@ -316,6 +349,7 @@ fun SudokuScreen(
 @Composable
 private fun SudokuBoard(
     state: SudokuState,
+    palette: GamePalette,
     onCellClick: (CellPos) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -326,9 +360,9 @@ private fun SudokuBoard(
     val thinLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
 
     val selectedBg = MaterialTheme.colorScheme.primaryContainer
-    val peerBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
-    val sameDigitBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
-    val conflictBg = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+    val peerBg = palette.accentBlue.copy(alpha = 0.08f)
+    val sameDigitBg = palette.accentBlue.copy(alpha = 0.18f)
+    val conflictBg = palette.accentCoral.copy(alpha = 0.18f)
     val cellBg = MaterialTheme.colorScheme.surface
 
     Surface(
@@ -370,9 +404,9 @@ private fun SudokuBoard(
                         }
 
                         val textColor = when {
-                            isConflict -> MaterialTheme.colorScheme.onErrorContainer
+                            isConflict -> palette.accentCoral
                             isGiven -> MaterialTheme.colorScheme.onSurface
-                            else -> MaterialTheme.colorScheme.primary
+                            else -> palette.accentSage
                         }
 
                         val topThick = r == 3 || r == 6

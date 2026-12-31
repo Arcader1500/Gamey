@@ -1,6 +1,6 @@
 # Architecture
 
-**Gamey** is a modular, 100% offline Android multi-game application built with **Kotlin**, **Jetpack Compose**, and **Material 3**. It implements the plugin/registry architecture from the [58-game Offline Games App Blueprint](BLUEPRINT_SUMMARY.md), keeping all game logic pure Kotlin (no Android framework dependencies) so engines and game rules are fast to unit test on the JVM.
+**Gamey** is a modular, self-contained Android multi-game application built with **Kotlin**, **Jetpack Compose**, and **Material 3**. It implements the plugin/registry architecture from the [58-game Offline Games App Blueprint](BLUEPRINT_SUMMARY.md) and the visual/interaction paradigm in the [Design System](DESIGN_SYSTEM.md), keeping all game logic pure Kotlin (no Android framework dependencies) so engines and game rules are fast to unit test on the JVM.
 
 ---
 
@@ -24,12 +24,18 @@
 
 ```mermaid
 flowchart TD
-    App["GameyApp / MainActivity"] --> Home["core/ui: HomeScreen"]
+    App["GameyApp / MainActivity"] --> Home["Surface 1: HomeScreen"]
     App --> Store["core/data: OfflineGameStatsStore"]
+    App --> Prefs["core/data: AppPreferencesRepository"]
     Home --> Registry["registry: GameRegistry"]
-    Home --> Selector["core/ui: DifficultySelectorDialog"]
+    Home --> Sheet["Surface 2: PreGameSheet"]
+    Home --> Settings["Surface 4: SettingsScreen"]
+    Settings --> Stats["Sub-surface: StatisticsScreen"]
+    Settings --> Prefs
+    Stats --> Store
     Home --> Store
 
+    Sheet --> GameUI["Surface 3: Active Game Screen<br/>(GameHud + LocalGamePalette + LocalGameHaptics)"]
     Registry --> Sudoku["games/logic/sudoku: SudokuGame"]
     Registry --> TTT["games/board/tictactoe: TicTacToeGame"]
     Registry --> Snake["games/arcade/snake: SnakeGame"]
@@ -57,13 +63,18 @@ app/src/main/java/com/gamey/offline/
 │   └── GameRegistry.kt         # Central immutable list & lookup helpers
 ├── core/
 │   ├── ui/
-│   │   ├── Color.kt            # High-contrast dark & light palette
-│   │   ├── Type.kt             # Material 3 typography scale
-│   │   ├── Theme.kt            # GameyTheme composable
-│   │   ├── GameHud.kt          # Reusable top bar / HUD for games
-│   │   ├── DifficultySelectorDialog.kt # Bottom sheet for difficulty & Vs. Bot / 2P mode
-│   │   └── HomeScreen.kt       # Dashboard: OFFLINE badge, summary stats, filter chips, 2-col cards
+│   │   ├── Color.kt            # M3 slate-indigo fallback palette + 8-color semantic GamePalette
+│   │   ├── Type.kt             # GameyTypography (Material 3 scale)
+│   │   ├── Shape.kt            # GameyShapes (GameCardShape, PreGameSheetShape, GameDialogShape, PillShape)
+│   │   ├── Theme.kt            # GameyTheme, Dynamic Color (API 31+), LocalGamePalette
+│   │   ├── Haptics.kt          # LocalGameHaptics (moveSnap, invalidAction, winComplete)
+│   │   ├── GameHud.kt          # Surface 3 top bar: Exit, Title/subtitle, Undo, Quick Rules, Restart
+│   │   ├── PreGameSheet.kt     # Surface 2 modal bottom sheet: rules, mode, difficulty, Play / Resume
+│   │   ├── HomeScreen.kt       # Surface 1: TopAppBar, search, filter chips, adaptive card grid
+│   │   ├── SettingsScreen.kt   # Surface 4: appearance, feedback, data actions, Statistics entry
+│   │   └── StatisticsScreen.kt # Hidden sub-surface inside Settings: overview & per-game breakdown
 │   ├── data/
+│   │   ├── AppPreferencesRepository.kt # Theme, Dynamic Color, haptics, sound, last-played options
 │   │   ├── GameStatsRepository.kt      # Persistence interface & GameStats data class
 │   │   └── OfflineGameStatsStore.kt    # SharedPreferences implementation (zero-KSP)
 │   └── engine/
@@ -82,6 +93,22 @@ Unit tests mirror the production package tree under `app/src/test/java/com/gamey
 
 ---
 
+## UI Surfaces & Design System
+
+The interface follows a flat 4-surface architecture documented in full in [**`docs/DESIGN_SYSTEM.md`**](DESIGN_SYSTEM.md):
+
+1. **`HomeScreen` (Surface 1):** Pinned `TopAppBar` ("Games"), inline search, horizontal category `FilterChip` strip, and an adaptive grid of `GameCardShape` cards. No bottom navigation bar, no badges, and no home-screen stats clutter.
+2. **`PreGameSheet` (Surface 2):** `ModalBottomSheet` using `PreGameSheetShape` and `PreGameSheetSpring` presenting the game icon, title, `rulesSummary`, conditional mode (`Vs. Bot` / `Pass & Play`) and difficulty selectors, and **Play** / **Resume** CTAs.
+3. **Active Game Screen (Surface 3):** Full-viewport `safeDrawing` canvas topped by `GameHud` (Exit, Title/subtitle, optional Undo, Quick Rules help trigger, Restart) and ending with a `GameDialogShape` dialog (`Play Again` / `Done`).
+4. **`SettingsScreen` & `StatisticsScreen` (Surface 4 + Sub-surface):** Theme Mode, Dynamic Color (API 31+), Haptics/Sound toggles, data reset actions, **App Updates** (user-initiated GitHub Releases check, download, and in-app APK install via `core/update/AppUpdateManager`), and the nested **Gameplay Statistics** screen hidden inside Settings.
+
+In-game rendering and tactile cues are provided via CompositionLocals:
+
+- **`LocalGamePalette`** — Dedicated 8-color colorblind-safe semantic palette so gameplay pieces never inherit low-contrast wallpaper colors.
+- **`LocalGameHaptics`** — Unified `moveSnap()`, `invalidAction()`, and `winComplete()` triggers gated by the Settings haptics preference.
+
+---
+
 ## Plugin / Registry Pattern
 
 Every mini-game is a self-contained feature package implementing `com.gamey.offline.registry.MiniGame`:
@@ -92,9 +119,11 @@ interface MiniGame {
     val title: String
     val subtitle: String
     val category: GameCategory
+    val rulesSummary: String
     val supportedDifficulties: List<DifficultyTier>
     val supportsVsBot: Boolean
     val supportsLocal2P: Boolean
+    val supportsMidGameSave: Boolean
 
     @Composable
     fun GameScreen(
@@ -123,18 +152,22 @@ The dashboard (`HomeScreen`) reads solely from `GameRegistry` — adding a new t
 
 ---
 
-## Zero Network Permission Policy
+## Network & Update Permission Policy
 
-`app/src/main/AndroidManifest.xml` explicitly omits **all** network permissions:
+> **Developer note:** This section documents an architectural security constraint. Per the *Silent Utility* rule in [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md#1-core-design-principles), user-facing UI copy never mentions network status, "offline", or "local".
 
-- No `android.permission.INTERNET`
-- No `android.permission.ACCESS_NETWORK_STATE`
+Gameplay, AI, shuffling, scoring, and persistence run strictly on-device with no background network requests, ads, or analytics. `app/src/main/AndroidManifest.xml` declares only:
 
-There are no analytics SDKs, ad SDKs, remote font downloads, or HTTP clients. All puzzles, AI search, shuffling, scoring, and state persistence execute strictly on-device.
+- `android.permission.INTERNET` — used **solely** when the user taps **Check for Updates** or **Download & Install** in Settings to fetch the latest release from `https://api.github.com/repos/Arcader1500/Gamey/releases/latest`.
+- `android.permission.REQUEST_INSTALL_PACKAGES` — used with `FileProvider` (`res/xml/file_paths.xml`) to launch the Android package installer for the downloaded APK.
+
+All update logic lives in `core/update/` (`AppUpdateModels.kt`, `AppUpdateManager.kt`, `VersionComparatorTest.kt`). `android.permission.ACCESS_NETWORK_STATE` is not requested, and there are no analytics SDKs, ad SDKs, remote font downloads, or background network calls.
 
 ---
 
-## Offline-First Persistence Layer
+## Persistence Layer (`AppPreferencesRepository` & `GameStatsRepository`)
+
+User preferences (theme mode, Dynamic Color toggle, haptics, sound effects, and per-game last-played mode/difficulty) are persisted via `AppPreferencesRepository` so `PreGameSheet` automatically restores the player's last selection.
 
 Stats persistence is abstracted behind `GameStatsRepository`:
 

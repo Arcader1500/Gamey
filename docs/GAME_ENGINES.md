@@ -118,6 +118,8 @@ Adding a game from the [58-game blueprint](BLUEPRINT_SUMMARY.md) requires **zero
        override val title = "Minesweeper"
        override val subtitle = "Flag hidden mines using logic"
        override val category = GameCategory.LOGIC_GRID
+       override val rulesSummary =
+           "Uncover every safe tile on the board without detonating a mine. Each revealed number shows how many mines touch that tile. Flag suspected mines, deduce safe neighbors, and clear the full grid to win."
        override val supportedDifficulties = listOf(
            DifficultyTier.EASY,
            DifficultyTier.MEDIUM,
@@ -126,6 +128,7 @@ Adding a game from the [58-game blueprint](BLUEPRINT_SUMMARY.md) requires **zero
        )
        override val supportsVsBot = false
        override val supportsLocal2P = false
+       override val supportsMidGameSave = false
 
        @Composable
        override fun GameScreen(
@@ -138,7 +141,14 @@ Adding a game from the [58-game blueprint](BLUEPRINT_SUMMARY.md) requires **zero
        }
    }
    ```
-4. **Build the Compose UI** (`<Name>Screen.kt`) using Material 3 and shared components from `core/ui/` (e.g., `GameHud`). Call `onScoreRecorded(score, won)` when a match ends so stats persist automatically.
+4. **Build the Compose UI** (`<Name>Screen.kt`) following [**`docs/DESIGN_SYSTEM.md`**](DESIGN_SYSTEM.md):
+   - Provide a crisp mechanical **`rulesSummary`** (**30–55 words**).
+   - Pull gameplay piece/tile/board colors exclusively from **`LocalGamePalette`** (never dynamic wallpaper colors).
+   - Trigger tactile cues via **`LocalGameHaptics`** (`moveSnap`, `invalidAction`, `winComplete`).
+   - Use **`GameHud`** with Exit, Title/subtitle, optional Undo, **Quick Rules** help trigger (`Icons.Rounded.HelpOutline`), and Restart.
+   - Present end-game results in an `AlertDialog` with **`GameDialogShape`** and **`Play Again`** / **`Done`** actions, calling `onScoreRecorded(score, won)`.
+   - Use **zero prohibited copy** (no `"offline"`, `"local"`, `"no Wi-Fi"`, `"ad-free"`, `"free"`, `"daily streak"`, `"HOT!"`, `"NEW!"`; use `"Pass & Play"` instead of `"Local 2P"`).
+   - Respect `WindowInsets.safeDrawing` and cancel any coroutine loops on exit.
 5. **Register it in `GameRegistry.kt`**:
    Append your `object` to `GameRegistry.games`. `HomeScreen` automatically discovers it, adds its category chip if needed, and tracks high scores and win counts.
 6. **Add JVM unit tests** under `app/src/test/java/com/gamey/offline/games/<category>/<game_name>/<Name>EngineTest.kt` and update `docs/BLUEPRINT_SUMMARY.md` and `docs/GAMES.md`.

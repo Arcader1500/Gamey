@@ -16,6 +16,9 @@ object TicTacToeGame : MiniGame {
     override val supportedDifficulties: List<DifficultyTier> = TicTacToeBot.SUPPORTED_DIFFICULTIES
     override val supportsVsBot: Boolean = true
     override val supportsLocal2P: Boolean = true
+    override val supportsMidGameSave: Boolean = false
+    override val rulesSummary: String =
+        "Players alternate placing X and O marks on a 3×3 grid, with X moving first. Form an unbroken line of three matching marks horizontally, vertically, or diagonally to win the round. If all nine cells are filled without three in a row, the round ends in a draw."
 
     @Composable
     override fun GameScreen(

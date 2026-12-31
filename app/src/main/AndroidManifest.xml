@@ -2,10 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        Gamey is strictly 100% offline.
-        ZERO network permissions are requested: android.permission.INTERNET and
-        android.permission.ACCESS_NETWORK_STATE are intentionally omitted.
+        Gamey runs with no background network usage, ads, or analytics.
+        INTERNET and REQUEST_INSTALL_PACKAGES are declared solely for
+        user-initiated update checks and APK installation from GitHub Releases.
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".GameyApp"
@@ -25,6 +27,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

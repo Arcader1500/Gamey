@@ -3,36 +3,69 @@ package com.gamey.offline.core.ui
 import androidx.compose.ui.graphics.Color
 import com.gamey.offline.registry.GameCategory
 
-// Brand & Arcade Dark Palette
-val ArcadeBgDark = Color(0xFF0B0F1A)
-val ArcadeSurfaceDark = Color(0xFF131A2B)
-val ArcadeSurfaceVariantDark = Color(0xFF1B243B)
-val ArcadeOutlineDark = Color(0xFF283552)
-val ArcadeMint = Color(0xFF4AE3B5)
-val ArcadeMintDark = Color(0xFF0A2E24)
-val ArcadeAmber = Color(0xFFFFB74D)
-val ArcadeAmberDark = Color(0xFF332106)
-val ArcadeCoral = Color(0xFFFF6B81)
-val ArcadeTextPrimaryDark = Color(0xFFF1F5FF)
-val ArcadeTextSecondaryDark = Color(0xFF9AA8C7)
+// Material 3 Fallback Slate-Indigo Palette — Light
+val SlatePrimaryLight = Color(0xFF3E5A99)
+val SlateOnPrimaryLight = Color(0xFFFFFFFF)
+val SlatePrimaryContainerLight = Color(0xFFD8E2FF)
+val SlateOnPrimaryContainerLight = Color(0xFF001944)
+val SlateSecondaryLight = Color(0xFF565E71)
+val SlateOnSecondaryLight = Color(0xFFFFFFFF)
+val SlateSecondaryContainerLight = Color(0xFFDAE2F9)
+val SlateOnSecondaryContainerLight = Color(0xFF131C2B)
+val SlateTertiaryLight = Color(0xFF705574)
+val SlateOnTertiaryLight = Color(0xFFFFFFFF)
+val SlateTertiaryContainerLight = Color(0xFFFAD8FC)
+val SlateOnTertiaryContainerLight = Color(0xFF29132E)
+val SlateSurfaceLowestLight = Color(0xFFFFFFFF)
+val SlateSurfaceLowLight = Color(0xFFF7F9FC)
+val SlateSurfaceContainerLight = Color(0xFFF0F4F8)
+val SlateSurfaceHighLight = Color(0xFFE8EDF4)
+val SlateSurfaceHighestLight = Color(0xFFDFE5EE)
+val SlateOnSurfaceLight = Color(0xFF191C22)
+val SlateOnSurfaceVariantLight = Color(0xFF44474F)
+val SlateOutlineLight = Color(0xFF74777F)
+val SlateOutlineVariantLight = Color(0xFFC4C6D0)
+val SlateErrorLight = Color(0xFFBA1A1A)
+val SlateOnErrorLight = Color(0xFFFFFFFF)
+val SlateErrorContainerLight = Color(0xFFFFDAD6)
+val SlateOnErrorContainerLight = Color(0xFF410002)
 
-// High-Contrast Light Palette
-val ArcadeBgLight = Color(0xFFF4F6FB)
-val ArcadeSurfaceLight = Color(0xFFFFFFFF)
-val ArcadeSurfaceVariantLight = Color(0xFFE7ECF7)
-val ArcadeOutlineLight = Color(0xFFC9D4EA)
-val ArcadeTealPrimary = Color(0xFF00796B)
-val ArcadeAmberSecondary = Color(0xFFD97706)
-val ArcadeCoralTertiary = Color(0xFFD63653)
-val ArcadeTextPrimaryLight = Color(0xFF0F172A)
-val ArcadeTextSecondaryLight = Color(0xFF475569)
+// Material 3 Fallback Slate-Indigo Palette — Dark
+val SlatePrimaryDark = Color(0xFFADC6FF)
+val SlateOnPrimaryDark = Color(0xFF102F60)
+val SlatePrimaryContainerDark = Color(0xFF25427F)
+val SlateOnPrimaryContainerDark = Color(0xFFD8E2FF)
+val SlateSecondaryDark = Color(0xFFBEC6DC)
+val SlateOnSecondaryDark = Color(0xFF283041)
+val SlateSecondaryContainerDark = Color(0xFF3E4759)
+val SlateOnSecondaryContainerDark = Color(0xFFDAE2F9)
+val SlateTertiaryDark = Color(0xFFDDBCE0)
+val SlateOnTertiaryDark = Color(0xFF3F2844)
+val SlateTertiaryContainerDark = Color(0xFF573E5B)
+val SlateOnTertiaryContainerDark = Color(0xFFFAD8FC)
+val SlateSurfaceLowestDark = Color(0xFF0E141B)
+val SlateSurfaceLowDark = Color(0xFF161C24)
+val SlateSurfaceContainerDark = Color(0xFF1E2530)
+val SlateSurfaceHighDark = Color(0xFF28303D)
+val SlateSurfaceHighestDark = Color(0xFF333C4B)
+val SlateOnSurfaceDark = Color(0xFFE2E6EE)
+val SlateOnSurfaceVariantDark = Color(0xFFC4C6D0)
+val SlateOutlineDark = Color(0xFF8E919A)
+val SlateOutlineVariantDark = Color(0xFF43474E)
+val SlateErrorDark = Color(0xFFFFB4AB)
+val SlateOnErrorDark = Color(0xFF690005)
+val SlateErrorContainerDark = Color(0xFF93000A)
+val SlateOnErrorContainerDark = Color(0xFFFFDAD6)
 
-fun categoryAccentColor(category: GameCategory): Color = when (category) {
-    GameCategory.LOGIC_GRID -> Color(0xFF5B8CFF)
-    GameCategory.SORTING_SPATIAL -> Color(0xFF9B7BFF)
-    GameCategory.MERGE_FALLING -> Color(0xFFFF9F43)
-    GameCategory.BOARD_STRATEGY -> Color(0xFFFF6B81)
-    GameCategory.CARD_DICE -> Color(0xFF38BDF8)
-    GameCategory.WORD_MEMORY -> Color(0xFFF472B6)
-    GameCategory.ARCADE_PHYSICS -> Color(0xFF4AE3B5)
+fun categoryAccentColor(
+    category: GameCategory,
+    palette: GamePalette = DarkGamePalette
+): Color = when (category) {
+    GameCategory.LOGIC_GRID -> palette.accentBlue
+    GameCategory.SORTING_SPATIAL -> palette.accentPurple
+    GameCategory.MERGE_FALLING -> palette.accentAmber
+    GameCategory.BOARD_STRATEGY -> palette.accentCoral
+    GameCategory.CARD_DICE -> palette.accentTeal
+    GameCategory.WORD_MEMORY -> palette.accentSage
+    GameCategory.ARCADE_PHYSICS -> palette.accentTeal
 }
