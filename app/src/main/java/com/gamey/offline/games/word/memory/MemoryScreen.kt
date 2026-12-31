@@ -1,5 +1,10 @@
 package com.gamey.offline.games.word.memory
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,16 +54,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.gamey.offline.core.ui.BurstParticle
 import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
+import com.gamey.offline.core.ui.GameMotion
 import com.gamey.offline.core.ui.GamePalette
 import com.gamey.offline.core.ui.HudStatPill
 import com.gamey.offline.core.ui.LocalGameHaptics
 import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.ParticleBurstOverlay
 import com.gamey.offline.core.ui.PillShape
+import com.gamey.offline.core.ui.createParticleBurst
+import com.gamey.offline.core.ui.rememberReducedMotion
+import com.gamey.offline.core.ui.shakeOffset
 import com.gamey.offline.registry.DifficultyTier
 import kotlinx.coroutines.delay
 
@@ -71,10 +87,15 @@ fun MemoryScreen(
 ) {
     val haptics = LocalGameHaptics.current
     val palette = LocalGamePalette.current
+    val reducedMotion = rememberReducedMotion()
 
     val engine = remember(difficulty, vsBot) { MemoryEngine(difficulty) }
     var version by remember { mutableIntStateOf(0) }
     var resultRecorded by remember { mutableStateOf(false) }
+    var mismatchTrigger by remember { mutableIntStateOf(0) }
+    var mismatchedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var boardSize by remember { mutableStateOf(IntSize.Zero) }
+    var burstParticles by remember { mutableStateOf<List<BurstParticle>>(emptyList()) }
 
     val cards = remember(version) { engine.getCards() }
     val awaitingHide = remember(version) { engine.isAwaitingHide }
@@ -84,7 +105,12 @@ fun MemoryScreen(
 
     LaunchedEffect(awaitingHide, version) {
         if (awaitingHide) {
+            mismatchedIndices = cards.mapIndexedNotNull { idx, c ->
+                if (c.isFaceUp && !c.isMatched) idx else null
+            }.toSet()
+            mismatchTrigger++
             delay(750L)
+            mismatchedIndices = emptySet()
             engine.hideMismatchedPair()
             version++
         }
@@ -105,7 +131,23 @@ fun MemoryScreen(
     LaunchedEffect(complete) {
         if (complete && !resultRecorded) {
             resultRecorded = true
-            if (engine.winner == MemoryEngine.PLAYER_1) haptics.winComplete()
+            if (engine.winner == MemoryEngine.PLAYER_1) {
+                haptics.winComplete()
+                if (!reducedMotion && boardSize.width > 0 && boardSize.height > 0) {
+                    burstParticles = createParticleBurst(
+                        originX = boardSize.width / 2f,
+                        originY = boardSize.height / 2f,
+                        colors = listOf(
+                            palette.accentBlue,
+                            palette.accentCoral,
+                            palette.accentAmber,
+                            palette.accentTeal,
+                            palette.accentSage
+                        ),
+                        count = 20
+                    )
+                }
+            }
             onScoreRecorded(
                 engine.calculateScore(vsBot),
                 engine.winner == MemoryEngine.PLAYER_1
@@ -116,6 +158,8 @@ fun MemoryScreen(
     fun restart() {
         engine.reset()
         resultRecorded = false
+        mismatchedIndices = emptySet()
+        burstParticles = emptyList()
         version++
     }
 
@@ -168,7 +212,8 @@ fun MemoryScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(16.dp)
+                .onSizeChanged { boardSize = it },
             contentAlignment = Alignment.Center
         ) {
             val spacing = 8.dp
@@ -188,50 +233,31 @@ fun MemoryScreen(
                             val revealed = card.isFaceUp || card.isMatched
                             val accent = memoryColor(card.symbolId, palette)
 
-                            Box(
-                                modifier = Modifier
-                                    .size(cardSize)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        when {
-                                            card.isMatched -> accent.copy(alpha = 0.22f)
-                                            card.isFaceUp -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                            else -> MaterialTheme.colorScheme.primaryContainer
-                                        }
-                                    )
-                                    .border(
-                                        width = if (revealed) 1.5.dp else 1.dp,
-                                        color = if (revealed) accent else MaterialTheme.colorScheme.outlineVariant,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable(enabled = !isBotTurn && !awaitingHide && !revealed && !complete) {
-                                        val outcome = engine.flipCard(idx)
-                                        if (outcome != FlipOutcome.IGNORED) {
-                                            if (outcome == FlipOutcome.MATCH) haptics.winComplete() else haptics.moveSnap()
-                                            version++
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (revealed) {
-                                    Icon(
-                                        imageVector = memoryIcon(card.symbolId),
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(cardSize * 0.54f)
-                                    )
-                                } else {
-                                    Text(
-                                        text = "?",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f)
-                                    )
+                            MemoryCardView(
+                                card = card,
+                                cardSize = cardSize,
+                                accent = accent,
+                                reducedMotion = reducedMotion,
+                                shakeTrigger = if (idx in mismatchedIndices) mismatchTrigger else 0,
+                                enabled = !isBotTurn && !awaitingHide && !revealed && !complete,
+                                onClick = {
+                                    val outcome = engine.flipCard(idx)
+                                    if (outcome != FlipOutcome.IGNORED) {
+                                        if (outcome == FlipOutcome.MATCH) haptics.winComplete() else haptics.moveSnap()
+                                        version++
+                                    }
                                 }
-                            }
+                            )
                         }
                     }
                 }
             }
+
+            ParticleBurstOverlay(
+                particles = burstParticles,
+                modifier = Modifier.matchParentSize(),
+                onAllExpired = { burstParticles = emptyList() }
+            )
         }
     }
 
@@ -260,6 +286,96 @@ fun MemoryScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun MemoryCardView(
+    card: MemoryCard,
+    cardSize: Dp,
+    accent: Color,
+    reducedMotion: Boolean,
+    shakeTrigger: Int,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val density = LocalDensity.current.density
+    val revealed = card.isFaceUp || card.isMatched
+
+    val flipRotation by animateFloatAsState(
+        targetValue = if (revealed) 180f else 0f,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            tween(durationMillis = GameMotion.FlipDurationMs, easing = GameMotion.SettleEasing)
+        },
+        label = "memoryCardFlip"
+    )
+
+    val matchScale = remember { Animatable(1f) }
+    LaunchedEffect(card.isMatched, reducedMotion) {
+        if (card.isMatched && !reducedMotion) {
+            matchScale.snapTo(1.14f)
+            matchScale.animateTo(1f, animationSpec = GameMotion.PopSpring)
+        } else {
+            matchScale.snapTo(1f)
+        }
+    }
+
+    val showingFront = flipRotation > 90f
+
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            card.isMatched && showingFront -> accent.copy(alpha = 0.22f)
+            showingFront -> MaterialTheme.colorScheme.surfaceContainerHigh
+            else -> MaterialTheme.colorScheme.primaryContainer
+        },
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = GameMotion.QuickMs),
+        label = "memoryCardBg"
+    )
+
+    val borderColor by animateColorAsState(
+        targetValue = if (showingFront) accent else MaterialTheme.colorScheme.outlineVariant,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = GameMotion.QuickMs),
+        label = "memoryCardBorder"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(cardSize)
+            .shakeOffset(trigger = shakeTrigger, amplitudeDp = 4f, durationMs = 240)
+            .graphicsLayer {
+                rotationY = flipRotation
+                cameraDistance = 12f * density
+                scaleX = matchScale.value
+                scaleY = matchScale.value
+            }
+            .clip(RoundedCornerShape(12.dp))
+            .background(bgColor)
+            .border(
+                width = if (showingFront) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (showingFront) {
+            Icon(
+                imageVector = memoryIcon(card.symbolId),
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier
+                    .size(cardSize * 0.54f)
+                    .graphicsLayer { rotationY = 180f }
+            )
+        } else {
+            Text(
+                text = "?",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.55f)
+            )
+        }
     }
 }
 

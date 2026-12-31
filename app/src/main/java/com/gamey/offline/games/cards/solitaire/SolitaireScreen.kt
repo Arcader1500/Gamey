@@ -1,5 +1,11 @@
 package com.gamey.offline.games.cards.solitaire
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,20 +49,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamey.offline.core.engine.cards.Card
 import com.gamey.offline.core.engine.cards.Suit
+import com.gamey.offline.core.ui.BurstParticle
 import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
+import com.gamey.offline.core.ui.GameMotion
 import com.gamey.offline.core.ui.HudStatPill
 import com.gamey.offline.core.ui.LocalGameHaptics
 import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.ParticleBurstOverlay
+import com.gamey.offline.core.ui.createParticleBurst
+import com.gamey.offline.core.ui.rememberReducedMotion
+import com.gamey.offline.core.ui.winPulse
 import com.gamey.offline.registry.DifficultyTier
 import kotlinx.coroutines.delay
 
@@ -75,7 +92,11 @@ fun SolitaireScreen(
     val colorScheme = MaterialTheme.colorScheme
     val palette = LocalGamePalette.current
     val haptics = LocalGameHaptics.current
+    val reducedMotion = rememberReducedMotion()
     val isDark = colorScheme.surface.luminance() < 0.5f
+
+    var playAreaSize by remember { mutableStateOf(IntSize.Zero) }
+    var burstParticles by remember { mutableStateOf<List<BurstParticle>>(emptyList()) }
 
     val feltBg = if (isDark) {
         lerp(colorScheme.surfaceContainerLowest, palette.accentSage, 0.22f)
@@ -110,6 +131,20 @@ fun SolitaireScreen(
             recordedWin = true
             autoCompleting = false
             haptics.winComplete()
+            if (!reducedMotion && playAreaSize.width > 0 && playAreaSize.height > 0) {
+                burstParticles = createParticleBurst(
+                    originX = playAreaSize.width / 2f,
+                    originY = playAreaSize.height / 3f,
+                    colors = listOf(
+                        palette.accentAmber,
+                        palette.accentTeal,
+                        palette.accentCoral,
+                        palette.accentBlue,
+                        palette.accentSage
+                    ),
+                    count = 24
+                )
+            }
             onScoreRecorded(next.score, true)
         }
     }
@@ -130,6 +165,7 @@ fun SolitaireScreen(
         hintMove = null
         autoCompleting = false
         recordedWin = false
+        burstParticles = emptyList()
         state = engine.newDeal()
     }
 
@@ -244,6 +280,7 @@ fun SolitaireScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .onSizeChanged { playAreaSize = it }
             ) {
                 val gap = 5.dp
                 val cardWidth = ((maxWidth - gap * 6) / 7).coerceAtMost(72.dp)
@@ -390,6 +427,12 @@ fun SolitaireScreen(
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                 }
+
+                ParticleBurstOverlay(
+                    particles = burstParticles,
+                    modifier = Modifier.matchParentSize(),
+                    onAllExpired = { burstParticles = emptyList() }
+                )
             }
 
             // Bottom Action Bar
@@ -470,14 +513,21 @@ private fun StockPileView(
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(7.dp)
+    val reducedMotion = rememberReducedMotion()
+    val borderColor by animateColorAsState(
+        targetValue = if (highlighted) hintColor else slotBorder,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = GameMotion.QuickMs),
+        label = "stockBorder"
+    )
     Box(
         modifier = Modifier
             .size(width, height)
+            .winPulse(active = highlighted, minScale = 0.97f, maxScale = 1.04f)
             .clip(shape)
             .background(if (count > 0) cardBackOuter else slotBg)
             .border(
                 width = if (highlighted) 2.5.dp else 1.5.dp,
-                color = if (highlighted) hintColor else slotBorder,
+                color = borderColor,
                 shape = shape
             )
             .clickable(onClick = onClick),
@@ -665,6 +715,8 @@ private fun TableauColumnView(
     }
 
     Box(modifier = Modifier.width(width).height(totalHeight)) {
+        val density = LocalDensity.current.density
+        val reducedMotion = rememberReducedMotion()
         var yOffset = 0.dp
         column.forEachIndexed { idx, entry ->
             val currentOffset = yOffset
@@ -674,31 +726,52 @@ private fun TableauColumnView(
                 idx >= selected.cardIndex
             val isHinted = (hintFrom == loc) || (isTargetHint && idx == column.lastIndex)
 
-            if (!entry.faceUp) {
-                CardBackView(
-                    width = width,
-                    height = height,
-                    outerColor = cardBackOuter,
-                    innerColor = cardBackInner,
-                    modifier = Modifier.offset(y = currentOffset)
+            key(entry.card) {
+                val flipRotation by animateFloatAsState(
+                    targetValue = if (entry.faceUp) 180f else 0f,
+                    animationSpec = if (reducedMotion) {
+                        snap()
+                    } else {
+                        tween(durationMillis = GameMotion.FlipDurationMs, easing = GameMotion.SettleEasing)
+                    },
+                    label = "tableauFlip"
                 )
-            } else {
-                CardFaceView(
-                    card = entry.card,
-                    width = width,
-                    height = height,
-                    selected = isSelected,
-                    highlighted = isHinted,
-                    cardFaceBg = cardFaceBg,
-                    cardBorderDefault = cardBorderDefault,
-                    redSuitColor = redSuitColor,
-                    blackSuitColor = blackSuitColor,
-                    selectedColor = selectedColor,
-                    hintColor = hintColor,
-                    modifier = Modifier.offset(y = currentOffset),
-                    onTap = { onCardTap(idx) },
-                    onDoubleTap = { onCardDoubleTap(idx) }
-                )
+                val showFace = flipRotation > 90f
+
+                Box(
+                    modifier = Modifier
+                        .offset(y = currentOffset)
+                        .graphicsLayer {
+                            rotationY = flipRotation
+                            cameraDistance = 12f * density
+                        }
+                ) {
+                    if (!showFace) {
+                        CardBackView(
+                            width = width,
+                            height = height,
+                            outerColor = cardBackOuter,
+                            innerColor = cardBackInner
+                        )
+                    } else {
+                        CardFaceView(
+                            card = entry.card,
+                            width = width,
+                            height = height,
+                            selected = isSelected,
+                            highlighted = isHinted,
+                            cardFaceBg = cardFaceBg,
+                            cardBorderDefault = cardBorderDefault,
+                            redSuitColor = redSuitColor,
+                            blackSuitColor = blackSuitColor,
+                            selectedColor = selectedColor,
+                            hintColor = hintColor,
+                            modifier = Modifier.graphicsLayer { rotationY = 180f },
+                            onTap = { onCardTap(idx) },
+                            onDoubleTap = { onCardDoubleTap(idx) }
+                        )
+                    }
+                }
             }
             yOffset += if (entry.faceUp) faceUpStep else faceDownStep
         }
@@ -782,12 +855,32 @@ private fun CardFaceView(
 ) {
     val shape = RoundedCornerShape(7.dp)
     val inkColor = if (card.isRed) redSuitColor else blackSuitColor
-    val borderColor = when {
+    val reducedMotion = rememberReducedMotion()
+    val targetBorderColor = when {
         selected -> selectedColor
         highlighted -> hintColor
         else -> cardBorderDefault
     }
+    val borderColor by animateColorAsState(
+        targetValue = targetBorderColor,
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = GameMotion.QuickMs),
+        label = "cardBorder"
+    )
     val borderWidth = if (selected || highlighted) 2.5.dp else 1.dp
+    val liftY by animateDpAsState(
+        targetValue = if (selected) (-6).dp else 0.dp,
+        animationSpec = if (reducedMotion) {
+            snap()
+        } else {
+            spring(dampingRatio = 0.72f, stiffness = 460f)
+        },
+        label = "cardLift"
+    )
+    val cardScale by animateFloatAsState(
+        targetValue = if (selected) 1.04f else 1f,
+        animationSpec = if (reducedMotion) snap() else GameMotion.PopSpring,
+        label = "cardScale"
+    )
 
     val clickModifier = if (onTap != null) {
         Modifier.combinedClickable(
@@ -801,6 +894,12 @@ private fun CardFaceView(
     Box(
         modifier = modifier
             .size(width, height)
+            .graphicsLayer {
+                translationY = liftY.toPx()
+                scaleX = cardScale
+                scaleY = cardScale
+            }
+            .winPulse(active = highlighted && !selected, minScale = 0.98f, maxScale = 1.04f)
             .clip(shape)
             .background(cardFaceBg)
             .border(borderWidth, borderColor, shape)

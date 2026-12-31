@@ -1,5 +1,12 @@
 package com.gamey.offline.games.arcade.snake
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,10 +45,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,17 +60,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.gamey.offline.core.engine.grid.GridDirection
+import com.gamey.offline.core.ui.BurstParticle
 import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
+import com.gamey.offline.core.ui.GameMotion
 import com.gamey.offline.core.ui.HudStatPill
 import com.gamey.offline.core.ui.LocalGameHaptics
 import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.ParticleBurstOverlay
+import com.gamey.offline.core.ui.createParticleBurst
+import com.gamey.offline.core.ui.rememberReducedMotion
+import com.gamey.offline.core.ui.shakeOffset
 import com.gamey.offline.registry.DifficultyTier
+import kotlin.math.PI
 import kotlin.math.abs
-import kotlinx.coroutines.delay
+import kotlin.math.sin
 
 @Composable
 fun SnakeScreen(
@@ -70,13 +89,36 @@ fun SnakeScreen(
 ) {
     val engine = remember(difficulty) { SnakeEngine(difficulty) }
     var snapshot by remember(engine) { mutableStateOf(engine.snapshot()) }
+    var prevSnapshot by remember(engine) { mutableStateOf(snapshot) }
+    var interpT by remember(engine) { mutableFloatStateOf(1f) }
     var bestScore by remember(difficulty) { mutableLongStateOf(0L) }
     var showDpad by remember { mutableStateOf(true) }
     var recordedRun by remember(engine) { mutableStateOf(false) }
+    var particles by remember(engine) { mutableStateOf<List<BurstParticle>>(emptyList()) }
+    var boardSize by remember { mutableStateOf(IntSize.Zero) }
+    var shakeTrigger by remember(engine) { mutableIntStateOf(0) }
+    val flashAlpha = remember(engine) { Animatable(0f) }
 
+    val reducedMotion = rememberReducedMotion()
     val colorScheme = MaterialTheme.colorScheme
     val palette = LocalGamePalette.current
     val haptics = LocalGameHaptics.current
+
+    val foodPulsePhase = if (reducedMotion) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "snakeFoodPulse")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "snakeFoodPulsePhase"
+        )
+        phase
+    }
 
     val boardBg = colorScheme.surfaceVariant
     val boardLine = colorScheme.outline.copy(alpha = 0.2f)
@@ -92,32 +134,104 @@ fun SnakeScreen(
         palette.accentCoral
     }
 
-    LaunchedEffect(engine, snapshot.status, snapshot.tickIntervalMs) {
+    LaunchedEffect(engine, snapshot.status, reducedMotion) {
         if (snapshot.status == SnakeStatus.RUNNING) {
-            delay(snapshot.tickIntervalMs)
-            val prevApples = snapshot.applesEaten
-            val next = engine.step()
-            snapshot = next
-            if (next.score > bestScore) {
-                bestScore = next.score
+            var lastNanos = 0L
+            var elapsedMs = 0f
+            while (engine.snapshot().status == SnakeStatus.RUNNING) {
+                withFrameNanos { frameNanos ->
+                    if (lastNanos == 0L) {
+                        lastNanos = frameNanos
+                    } else {
+                        val deltaMs = ((frameNanos - lastNanos) / 1_000_000f).coerceIn(0f, 100f)
+                        lastNanos = frameNanos
+                        elapsedMs += deltaMs
+                    }
+
+                    val tickMs = snapshot.tickIntervalMs.coerceAtLeast(1L).toFloat()
+                    if (elapsedMs >= tickMs) {
+                        elapsedMs -= tickMs
+                        if (elapsedMs > tickMs) {
+                            elapsedMs = 0f
+                        }
+
+                        val before = snapshot
+                        val prevApples = before.applesEaten
+                        val eatenFood = before.food
+                        val next = engine.step()
+                        prevSnapshot = before
+                        snapshot = next
+                        if (next.score > bestScore) {
+                            bestScore = next.score
+                        }
+
+                        if (next.status == SnakeStatus.WON && !recordedRun) {
+                            recordedRun = true
+                            haptics.winComplete()
+                            onScoreRecorded(next.score, true)
+                        } else if (next.status == SnakeStatus.GAME_OVER && !recordedRun) {
+                            recordedRun = true
+                            haptics.invalidAction()
+                            if (!reducedMotion) {
+                                shakeTrigger++
+                            }
+                            onScoreRecorded(next.score, false)
+                        } else if (next.applesEaten > prevApples) {
+                            haptics.moveSnap()
+                            if (!reducedMotion && eatenFood != null && boardSize.width > 0 && boardSize.height > 0) {
+                                val cellW = boardSize.width.toFloat() / before.cols
+                                val cellH = boardSize.height.toFloat() / before.rows
+                                val originX = (eatenFood.col + 0.5f) * cellW
+                                val originY = (eatenFood.row + 0.5f) * cellH
+                                particles = particles + createParticleBurst(
+                                    originX = originX,
+                                    originY = originY,
+                                    colors = listOf(foodColor, palette.accentAmber, foodHighlightColor),
+                                    count = 14,
+                                    speedMin = 70f,
+                                    speedMax = 210f,
+                                    radiusMin = 3f,
+                                    radiusMax = 6.5f,
+                                    gravity = 320f,
+                                    lifetimeMs = 460L
+                                )
+                            }
+                        }
+                    }
+
+                    val activeTickMs = snapshot.tickIntervalMs.coerceAtLeast(1L).toFloat()
+                    interpT = if (snapshot.status == SnakeStatus.RUNNING && !reducedMotion) {
+                        (elapsedMs / activeTickMs).coerceIn(0f, 1f)
+                    } else {
+                        1f
+                    }
+                }
             }
-            if (next.status == SnakeStatus.WON && !recordedRun) {
-                recordedRun = true
-                haptics.winComplete()
-                onScoreRecorded(next.score, true)
-            } else if (next.status == SnakeStatus.GAME_OVER && !recordedRun) {
-                recordedRun = true
-                haptics.invalidAction()
-                onScoreRecorded(next.score, false)
-            } else if (next.applesEaten > prevApples) {
-                haptics.moveSnap()
-            }
+        } else {
+            interpT = 1f
+        }
+    }
+
+    LaunchedEffect(snapshot.status, reducedMotion) {
+        if (snapshot.status == SnakeStatus.GAME_OVER && !reducedMotion) {
+            flashAlpha.snapTo(0.3f)
+            flashAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = GameMotion.StandardMs, easing = GameMotion.SettleEasing)
+            )
+        } else {
+            flashAlpha.snapTo(0f)
         }
     }
 
     fun restart() {
         recordedRun = false
-        snapshot = engine.reset()
+        val fresh = engine.reset()
+        prevSnapshot = fresh
+        snapshot = fresh
+        interpT = 1f
+        particles = emptyList()
+        shakeTrigger = 0
     }
 
     fun onDirection(direction: GridDirection) {
@@ -195,9 +309,11 @@ fun SnakeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(snapshot.cols.toFloat() / snapshot.rows.toFloat())
+                        .shakeOffset(trigger = shakeTrigger)
                         .clip(RoundedCornerShape(14.dp))
                         .background(boardBg)
                         .border(2.dp, wallBorderColor, RoundedCornerShape(14.dp))
+                        .onSizeChanged { boardSize = it }
                         .pointerInput(engine) {
                             var accumulatedX = 0f
                             var accumulatedY = 0f
@@ -258,13 +374,16 @@ fun SnakeScreen(
                             )
                         }
 
-                        // Food apple
+                        // Food apple with gentle sine pulse
                         snapshot.food?.let { apple ->
                             val center = Offset((apple.col + 0.5f) * cellW, (apple.row + 0.5f) * cellH)
-                            val radius = minOf(cellW, cellH) * 0.36f
+                            val baseRadius = minOf(cellW, cellH) * 0.36f
+                            val pulseFactor = if (reducedMotion) 0f else (sin(foodPulsePhase) + 1f) * 0.5f
+                            val radius = baseRadius * (0.94f + pulseFactor * 0.12f)
+                            val glowRadius = baseRadius * (1.25f + pulseFactor * 0.35f)
                             drawCircle(
-                                color = foodColor.copy(alpha = 0.25f),
-                                radius = radius * 1.35f,
+                                color = foodColor.copy(alpha = 0.18f + pulseFactor * 0.18f),
+                                radius = glowRadius,
                                 center = center
                             )
                             drawCircle(
@@ -279,15 +398,34 @@ fun SnakeScreen(
                             )
                         }
 
-                        // Snake segments
+                        // Snake segments (smoothly interpolated between ticks)
                         val segPad = minOf(cellW, cellH) * 0.1f
+                        val t = if (reducedMotion) 1f else interpT
                         snapshot.snake.forEachIndexed { index, seg ->
+                            val prevSeg = prevSnapshot.snake.getOrNull(index)
+                            val drawCol: Float
+                            val drawRow: Float
+                            if (prevSeg != null && t < 1f) {
+                                val dc = seg.col - prevSeg.col
+                                val dr = seg.row - prevSeg.row
+                                if (abs(dc) <= 1 && abs(dr) <= 1) {
+                                    drawCol = prevSeg.col + dc * t
+                                    drawRow = prevSeg.row + dr * t
+                                } else {
+                                    drawCol = seg.col.toFloat()
+                                    drawRow = seg.row.toFloat()
+                                }
+                            } else {
+                                drawCol = seg.col.toFloat()
+                                drawRow = seg.row.toFloat()
+                            }
+
                             val isHead = index == 0
                             val color = if (isHead) snakeHeadColor else {
                                 val fade = 1f - (index.toFloat() / (snapshot.snake.size + 4f)).coerceAtMost(0.45f)
                                 snakeBodyColor.copy(alpha = fade)
                             }
-                            val topLeft = Offset(seg.col * cellW + segPad, seg.row * cellH + segPad)
+                            val topLeft = Offset(drawCol * cellW + segPad, drawRow * cellH + segPad)
                             val segSize = Size(cellW - segPad * 2f, cellH - segPad * 2f)
                             drawRoundRect(
                                 color = color,
@@ -298,8 +436,8 @@ fun SnakeScreen(
 
                             if (isHead) {
                                 val eyeR = minOf(cellW, cellH) * 0.1f
-                                val cx = (seg.col + 0.5f) * cellW
-                                val cy = (seg.row + 0.5f) * cellH
+                                val cx = (drawCol + 0.5f) * cellW
+                                val cy = (drawRow + 0.5f) * cellH
                                 val dx = cellW * 0.18f
                                 val dy = cellH * 0.18f
                                 val (e1, e2) = when (snapshot.direction) {
@@ -312,6 +450,22 @@ fun SnakeScreen(
                                 drawCircle(eyeColor, eyeR, e2)
                             }
                         }
+                    }
+
+                    if (!reducedMotion && particles.isNotEmpty()) {
+                        ParticleBurstOverlay(
+                            particles = particles,
+                            modifier = Modifier.fillMaxSize(),
+                            onAllExpired = { particles = emptyList() }
+                        )
+                    }
+
+                    if (flashAlpha.value > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(palette.accentCoral.copy(alpha = flashAlpha.value))
+                        )
                     }
 
                     if (snapshot.status == SnakeStatus.READY || snapshot.status == SnakeStatus.PAUSED) {

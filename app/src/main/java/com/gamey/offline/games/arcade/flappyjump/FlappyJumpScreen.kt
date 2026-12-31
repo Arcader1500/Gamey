@@ -1,5 +1,7 @@
 package com.gamey.offline.games.arcade.flappyjump
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,14 +32,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.gamey.offline.core.ui.BurstParticle
 import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
+import com.gamey.offline.core.ui.GameMotion
 import com.gamey.offline.core.ui.HudStatPill
 import com.gamey.offline.core.ui.LocalGameHaptics
 import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.ParticleBurstOverlay
 import com.gamey.offline.core.ui.PillShape
+import com.gamey.offline.core.ui.createParticleBurst
+import com.gamey.offline.core.ui.rememberReducedMotion
+import com.gamey.offline.core.ui.shakeOffset
 import com.gamey.offline.registry.DifficultyTier
 
 @Composable
@@ -48,16 +60,45 @@ fun FlappyJumpScreen(
 ) {
     val haptics = LocalGameHaptics.current
     val palette = LocalGamePalette.current
+    val reducedMotion = rememberReducedMotion()
 
     val engine = remember(difficulty) { FlappyJumpEngine(difficulty) }
     var frameTick by remember { mutableIntStateOf(0) }
     var bestScore by remember(difficulty) { mutableLongStateOf(0L) }
     var resultRecorded by remember { mutableStateOf(false) }
+    var shakeTrigger by remember(engine) { mutableIntStateOf(0) }
+    var flapTrigger by remember(engine) { mutableIntStateOf(0) }
+    var particles by remember(engine) { mutableStateOf<List<BurstParticle>>(emptyList()) }
+    var playfieldSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val flapPulse = remember(engine) { Animatable(0f) }
+    val scorePop = remember(engine) { Animatable(1f) }
 
     val status = remember(frameTick) { engine.status }
     val score = remember(frameTick) { engine.score }
 
-    LaunchedEffect(status) {
+    LaunchedEffect(flapTrigger, reducedMotion) {
+        if (flapTrigger == 0 || reducedMotion) return@LaunchedEffect
+        flapPulse.snapTo(1f)
+        flapPulse.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 180, easing = GameMotion.SettleEasing)
+        )
+    }
+
+    LaunchedEffect(score, reducedMotion) {
+        if (score <= 0L || reducedMotion) {
+            scorePop.snapTo(1f)
+            return@LaunchedEffect
+        }
+        scorePop.snapTo(1.26f)
+        scorePop.animateTo(
+            targetValue = 1f,
+            animationSpec = GameMotion.PopSpring
+        )
+    }
+
+    LaunchedEffect(status, reducedMotion) {
         if (status == FlappyStatus.PLAYING) {
             var lastNanos = 0L
             while (engine.status == FlappyStatus.PLAYING) {
@@ -68,6 +109,22 @@ fun FlappyJumpScreen(
                         engine.advance(dt)
                         if (engine.score > prevScore) {
                             haptics.moveSnap()
+                            if (!reducedMotion && playfieldSize.width > 0 && playfieldSize.height > 0) {
+                                val ox = engine.birdX * playfieldSize.width
+                                val oy = engine.birdY * playfieldSize.height
+                                particles = particles + createParticleBurst(
+                                    originX = ox,
+                                    originY = oy,
+                                    colors = listOf(palette.accentAmber, palette.neutralPieceLight),
+                                    count = 8,
+                                    speedMin = 60f,
+                                    speedMax = 170f,
+                                    radiusMin = 2.5f,
+                                    radiusMax = 5f,
+                                    gravity = 220f,
+                                    lifetimeMs = 360L
+                                )
+                            }
                         }
                     }
                     lastNanos = frameNanos
@@ -77,10 +134,13 @@ fun FlappyJumpScreen(
         }
     }
 
-    LaunchedEffect(status) {
+    LaunchedEffect(status, reducedMotion) {
         if (status == FlappyStatus.GAME_OVER && !resultRecorded) {
             resultRecorded = true
             haptics.invalidAction()
+            if (!reducedMotion) {
+                shakeTrigger++
+            }
             if (engine.score > bestScore) bestScore = engine.score
             onScoreRecorded(engine.score, engine.score > 0L)
         }
@@ -89,6 +149,9 @@ fun FlappyJumpScreen(
     fun restart() {
         engine.reset()
         resultRecorded = false
+        shakeTrigger = 0
+        flapTrigger = 0
+        particles = emptyList()
         frameTick++
     }
 
@@ -112,19 +175,30 @@ fun FlappyJumpScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
         ) {
-            HudStatPill(label = "Score", value = score.toString())
+            HudStatPill(
+                label = "Score",
+                value = score.toString(),
+                modifier = Modifier.graphicsLayer {
+                    scaleX = scorePop.value
+                    scaleY = scorePop.value
+                }
+            )
             HudStatPill(label = "Best", value = bestScore.toString())
         }
 
         val bgTop = MaterialTheme.colorScheme.surfaceContainerLow
         val pipeColor = palette.accentSage
         val birdColor = palette.accentAmber
+        val wingColor = palette.neutralPieceLight.copy(alpha = 0.85f)
+        val beakColor = palette.accentCoral
         val eyeColor = palette.neutralPieceDark
 
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .shakeOffset(trigger = shakeTrigger)
+                .onSizeChanged { playfieldSize = it }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -132,6 +206,7 @@ fun FlappyJumpScreen(
                     if (engine.status != FlappyStatus.GAME_OVER) {
                         engine.flap()
                         haptics.moveSnap()
+                        flapTrigger++
                         frameTick++
                     }
                 }
@@ -172,15 +247,54 @@ fun FlappyJumpScreen(
 
                 val birdCenter = Offset(engine.birdX * w, engine.birdY * h)
                 val birdR = engine.birdRadius * minOf(w, h)
-                drawCircle(
-                    color = birdColor,
-                    radius = birdR,
-                    center = birdCenter
-                )
-                drawCircle(
-                    color = eyeColor,
-                    radius = birdR * 0.22f,
-                    center = Offset(birdCenter.x + birdR * 0.34f, birdCenter.y - birdR * 0.18f)
+                val tiltDeg = if (reducedMotion || status == FlappyStatus.READY) {
+                    0f
+                } else {
+                    (engine.birdVelocityY * 52f).coerceIn(-30f, 68f)
+                }
+                val stretch = if (reducedMotion) 0f else flapPulse.value
+                val rx = birdR * (1f + stretch * 0.16f)
+                val ry = birdR * (1f - stretch * 0.14f)
+                val wingLift = if (reducedMotion) 0f else stretch * birdR * 0.42f
+
+                rotate(degrees = tiltDeg, pivot = birdCenter) {
+                    // Beak
+                    drawOval(
+                        color = beakColor,
+                        topLeft = Offset(birdCenter.x + rx * 0.62f, birdCenter.y - ry * 0.18f),
+                        size = Size(birdR * 0.62f, birdR * 0.42f)
+                    )
+                    // Body
+                    drawOval(
+                        color = birdColor,
+                        topLeft = Offset(birdCenter.x - rx, birdCenter.y - ry),
+                        size = Size(rx * 2f, ry * 2f)
+                    )
+                    // Wing with flap pulse
+                    val wingW = birdR * 0.96f
+                    val wingH = birdR * 0.56f
+                    drawOval(
+                        color = wingColor,
+                        topLeft = Offset(
+                            birdCenter.x - wingW * 0.72f,
+                            birdCenter.y - wingH * 0.22f - wingLift
+                        ),
+                        size = Size(wingW, wingH)
+                    )
+                    // Eye
+                    drawCircle(
+                        color = eyeColor,
+                        radius = birdR * 0.22f,
+                        center = Offset(birdCenter.x + rx * 0.34f, birdCenter.y - ry * 0.18f)
+                    )
+                }
+            }
+
+            if (!reducedMotion && particles.isNotEmpty()) {
+                ParticleBurstOverlay(
+                    particles = particles,
+                    modifier = Modifier.fillMaxSize(),
+                    onAllExpired = { particles = emptyList() }
                 )
             }
 

@@ -1,5 +1,9 @@
 package com.gamey.offline.games.logic.sudoku
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,19 +48,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamey.offline.core.engine.grid.CellPos
+import com.gamey.offline.core.ui.BurstParticle
 import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
+import com.gamey.offline.core.ui.GameMotion
 import com.gamey.offline.core.ui.GamePalette
 import com.gamey.offline.core.ui.HudStatPill
 import com.gamey.offline.core.ui.LocalGameHaptics
 import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.ParticleBurstOverlay
 import com.gamey.offline.core.ui.PillShape
+import com.gamey.offline.core.ui.createParticleBurst
+import com.gamey.offline.core.ui.rememberReducedMotion
+import com.gamey.offline.core.ui.shakeOffset
 import com.gamey.offline.registry.DifficultyTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -70,17 +83,24 @@ fun SudokuScreen(
 ) {
     val palette = LocalGamePalette.current
     val haptics = LocalGameHaptics.current
+    val reducedMotion = rememberReducedMotion()
 
     var gameNumber by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<SudokuState?>(null) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
     var scoreSubmitted by remember { mutableStateOf(false) }
+    var conflictCell by remember { mutableStateOf<CellPos?>(null) }
+    var conflictTrigger by remember { mutableIntStateOf(0) }
+    var boardSizePx by remember { mutableStateOf(IntSize.Zero) }
+    var burstParticles by remember { mutableStateOf<List<BurstParticle>>(emptyList()) }
 
     // Generate puzzles off the main thread so Ultra Hard uniqueness checks stay silky smooth.
     LaunchedEffect(difficulty, gameNumber) {
         state = null
         elapsedSeconds = 0L
         scoreSubmitted = false
+        conflictCell = null
+        burstParticles = emptyList()
         val generated = withContext(Dispatchers.Default) {
             SudokuEngine.newGame(difficulty)
         }
@@ -103,6 +123,19 @@ fun SudokuScreen(
         if (current.isSolved && !scoreSubmitted) {
             scoreSubmitted = true
             haptics.winComplete()
+            if (!reducedMotion && boardSizePx.width > 0 && boardSizePx.height > 0) {
+                burstParticles = createParticleBurst(
+                    originX = boardSizePx.width / 2f,
+                    originY = boardSizePx.height / 2f,
+                    colors = listOf(
+                        palette.accentSage,
+                        palette.accentBlue,
+                        palette.accentAmber,
+                        palette.accentTeal
+                    ),
+                    count = 22
+                )
+            }
             onScoreRecorded(current.computeScore(elapsedSeconds), true)
         }
     }
@@ -184,17 +217,31 @@ fun SudokuScreen(
             }
 
             // Interactive 9x9 Sudoku board
-            SudokuBoard(
-                state = currentState,
-                palette = palette,
-                onCellClick = { pos ->
-                    haptics.moveSnap()
-                    state = SudokuEngine.selectCell(currentState, pos)
-                },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
-            )
+                    .onSizeChanged { boardSizePx = it },
+                contentAlignment = Alignment.Center
+            ) {
+                SudokuBoard(
+                    state = currentState,
+                    palette = palette,
+                    reducedMotion = reducedMotion,
+                    conflictCell = conflictCell,
+                    conflictTrigger = conflictTrigger,
+                    onCellClick = { pos ->
+                        haptics.moveSnap()
+                        state = SudokuEngine.selectCell(currentState, pos)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ParticleBurstOverlay(
+                    particles = burstParticles,
+                    modifier = Modifier.matchParentSize(),
+                    onAllExpired = { burstParticles = emptyList() }
+                )
+            }
 
             // Action toolbar + Number pad
             Column(
@@ -256,6 +303,8 @@ fun SudokuScreen(
                                     (selectedPos != null && selectedPos in next.conflicts && selectedPos !in currentState.conflicts)
                                 if (hasNewConflict) {
                                     haptics.invalidAction()
+                                    conflictCell = selectedPos
+                                    conflictTrigger++
                                 } else if (next != currentState) {
                                     haptics.moveSnap()
                                 }
@@ -350,6 +399,9 @@ fun SudokuScreen(
 private fun SudokuBoard(
     state: SudokuState,
     palette: GamePalette,
+    reducedMotion: Boolean,
+    conflictCell: CellPos?,
+    conflictTrigger: Int,
     onCellClick: (CellPos) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -395,7 +447,7 @@ private fun SudokuBoard(
                         val isSameDigit = selectedValue != 0 && value == selectedValue && !isSelected
                         val cellNotes = state.notes[pos] ?: emptySet()
 
-                        val background = when {
+                        val targetBackground = when {
                             isSelected -> selectedBg
                             isConflict -> conflictBg
                             isSameDigit -> sameDigitBg
@@ -403,10 +455,26 @@ private fun SudokuBoard(
                             else -> cellBg
                         }
 
+                        val background by animateColorAsState(
+                            targetValue = targetBackground,
+                            animationSpec = if (reducedMotion) snap() else tween(durationMillis = GameMotion.QuickMs),
+                            label = "sudokuCellBg"
+                        )
+
                         val textColor = when {
                             isConflict -> palette.accentCoral
                             isGiven -> MaterialTheme.colorScheme.onSurface
                             else -> palette.accentSage
+                        }
+
+                        val digitScale = remember { Animatable(1f) }
+                        LaunchedEffect(value, reducedMotion) {
+                            if (value != SudokuEngine.EMPTY && !isGiven && !reducedMotion) {
+                                digitScale.snapTo(0.76f)
+                                digitScale.animateTo(1f, animationSpec = GameMotion.PopSpring)
+                            } else {
+                                digitScale.snapTo(1f)
+                            }
                         }
 
                         val topThick = r == 3 || r == 6
@@ -416,6 +484,11 @@ private fun SudokuBoard(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .shakeOffset(
+                                    trigger = if (pos == conflictCell) conflictTrigger else 0,
+                                    amplitudeDp = 5f,
+                                    durationMs = 240
+                                )
                                 .background(background)
                                 .clickable { onCellClick(pos) }
                                 .drawBehind {
@@ -446,7 +519,11 @@ private fun SudokuBoard(
                                     fontSize = 20.sp,
                                     fontWeight = if (isGiven) FontWeight.Bold else FontWeight.SemiBold,
                                     color = textColor,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = digitScale.value
+                                        scaleY = digitScale.value
+                                    }
                                 )
                             } else if (cellNotes.isNotEmpty()) {
                                 CellNotesGrid(notes = cellNotes)

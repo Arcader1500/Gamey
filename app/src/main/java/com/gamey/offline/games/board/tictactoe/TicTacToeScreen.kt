@@ -41,14 +41,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.gamey.offline.core.ui.BurstParticle
 import com.gamey.offline.core.ui.GameHud
 import com.gamey.offline.core.ui.GamePalette
 import com.gamey.offline.core.ui.HudStatPill
 import com.gamey.offline.core.ui.LocalGameHaptics
 import com.gamey.offline.core.ui.LocalGamePalette
+import com.gamey.offline.core.ui.ParticleBurstOverlay
 import com.gamey.offline.core.ui.PillShape
+import com.gamey.offline.core.ui.createParticleBurst
+import com.gamey.offline.core.ui.rememberReducedMotion
+import com.gamey.offline.core.ui.shakeOffset
+import com.gamey.offline.core.ui.winPulse
 import com.gamey.offline.registry.DifficultyTier
 import kotlinx.coroutines.delay
 
@@ -61,12 +69,16 @@ fun TicTacToeScreen(
 ) {
     val palette = LocalGamePalette.current
     val haptics = LocalGameHaptics.current
+    val reducedMotion = rememberReducedMotion()
 
     var gameState by remember { mutableStateOf(TicTacToeState()) }
     var xWins by remember { mutableIntStateOf(0) }
     var oWins by remember { mutableIntStateOf(0) }
     var draws by remember { mutableIntStateOf(0) }
     var matchRecorded by remember { mutableStateOf(false) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
+    var burstParticles by remember { mutableStateOf<List<BurstParticle>>(emptyList()) }
+    var boardSize by remember { mutableStateOf(IntSize.Zero) }
 
     val botPlayer = TicTacToeState.PLAYER_O
     val isBotTurn = vsBot && !gameState.isTerminal && gameState.currentPlayer == botPlayer
@@ -74,6 +86,7 @@ fun TicTacToeScreen(
     fun resetBoard() {
         gameState = TicTacToeState()
         matchRecorded = false
+        burstParticles = emptyList()
     }
 
     // Trigger bot move after a brief pause so gameplay feels crisp and responsive.
@@ -93,7 +106,25 @@ fun TicTacToeScreen(
             when (gameState.winner) {
                 TicTacToeState.PLAYER_X -> xWins++
                 TicTacToeState.PLAYER_O -> oWins++
-                else -> draws++
+                else -> {
+                    draws++
+                    shakeTrigger++
+                }
+            }
+            if (gameState.winner != null && !reducedMotion && boardSize.width > 0) {
+                val winColor = if (gameState.winner == TicTacToeState.PLAYER_X) {
+                    palette.accentBlue
+                } else {
+                    palette.accentCoral
+                }
+                burstParticles = createParticleBurst(
+                    originX = boardSize.width / 2f,
+                    originY = boardSize.height / 2f,
+                    colors = listOf(winColor, palette.accentAmber, palette.neutralPieceLight),
+                    count = 16,
+                    speedMin = 95f,
+                    speedMax = 260f
+                )
             }
             val score = TicTacToeBot.matchScore(gameState.winner, difficulty, vsBot)
             val won = if (vsBot) {
@@ -180,20 +211,37 @@ fun TicTacToeScreen(
             }
 
             // Crisp animated 3x3 board
-            TicTacToeBoard(
-                state = gameState,
-                palette = palette,
-                enabled = !gameState.isTerminal && !isBotTurn,
-                onCellClick = { index ->
-                    if (!gameState.isTerminal && !isBotTurn && gameState.board[index] == TicTacToeState.EMPTY) {
-                        haptics.moveSnap()
-                        gameState = gameState.applyMove(index)
-                    }
-                },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-            )
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                TicTacToeBoard(
+                    state = gameState,
+                    palette = palette,
+                    enabled = !gameState.isTerminal && !isBotTurn,
+                    shakeTrigger = shakeTrigger,
+                    onBoardSizeChanged = { boardSize = it },
+                    onCellClick = { index ->
+                        if (!gameState.isTerminal && !isBotTurn && gameState.board[index] == TicTacToeState.EMPTY) {
+                            haptics.moveSnap()
+                            gameState = gameState.applyMove(index)
+                        } else if (!gameState.isTerminal) {
+                            haptics.invalidAction()
+                            shakeTrigger++
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (burstParticles.isNotEmpty()) {
+                    ParticleBurstOverlay(
+                        particles = burstParticles,
+                        modifier = Modifier.matchParentSize(),
+                        onAllExpired = { burstParticles = emptyList() }
+                    )
+                }
+            }
 
             // Match actions
             Column(
@@ -237,6 +285,8 @@ private fun TicTacToeBoard(
     state: TicTacToeState,
     palette: GamePalette,
     enabled: Boolean,
+    shakeTrigger: Int,
+    onBoardSizeChanged: (IntSize) -> Unit,
     onCellClick: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -259,7 +309,10 @@ private fun TicTacToeBoard(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 2.dp,
-        modifier = modifier.aspectRatio(1f)
+        modifier = modifier
+            .aspectRatio(1f)
+            .shakeOffset(trigger = shakeTrigger, amplitudeDp = 5f, durationMs = 240)
+            .onSizeChanged(onBoardSizeChanged)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -295,7 +348,7 @@ private fun TicTacToeBoard(
                                         }
                                     )
                                     .clickable(
-                                        enabled = enabled && owner == TicTacToeState.EMPTY,
+                                        enabled = !state.isTerminal,
                                         onClick = { onCellClick(idx) }
                                     ),
                                 contentAlignment = Alignment.Center
@@ -303,7 +356,8 @@ private fun TicTacToeBoard(
                                 TicTacToeMark(
                                     owner = owner,
                                     xColor = xColor,
-                                    oColor = oColor
+                                    oColor = oColor,
+                                    isWinningCell = isWinningCell
                                 )
                             }
                         }
@@ -352,7 +406,8 @@ private fun TicTacToeBoard(
 private fun TicTacToeMark(
     owner: Int,
     xColor: Color,
-    oColor: Color
+    oColor: Color,
+    isWinningCell: Boolean
 ) {
     val scale by animateFloatAsState(
         targetValue = if (owner != TicTacToeState.EMPTY) 1f else 0f,
@@ -367,6 +422,7 @@ private fun TicTacToeMark(
     Canvas(
         modifier = Modifier
             .fillMaxSize()
+            .winPulse(active = isWinningCell)
             .padding(18.dp)
     ) {
         val stroke = 14f
