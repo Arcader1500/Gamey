@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gamey</string>
+    <string name="offline_badge">100% Offline</string>
+    <string name="search_games_hint">Search games</string>
+</resources>
