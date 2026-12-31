@@ -32,16 +32,17 @@ All 58 games standardize on **3-to-5 tier progression** (`EASY`, `MEDIUM`, `HARD
 
 | Category | Total Games | Implemented | Planned |
 | :-- | --: | --: | --: |
-| Logic & Grid | 9 | 1 | 8 |
-| Sorting & Spatial | 10 | 0 | 10 |
-| Merge & Falling-Block | 5 | 0 | 5 |
-| Board & Strategy | 10 | 1 | 9 |
+| Logic & Grid | 9 | 3 | 6 |
+| Sorting & Spatial | 10 | 2 | 8 |
+| Merge & Falling-Block | 5 | 2 | 3 |
+| Board & Strategy | 10 | 3 | 7 |
 | Card & Dice | 8 | 1 | 7 |
-| Word & Memory | 5 | 0 | 5 |
-| Arcade & Physics | 11 | 1 | 10 |
-| **Total** | **58** | **4** | **54** |
+| Word & Memory | 5 | 1 | 4 |
+| Arcade & Physics | 11 | 2 | 9 |
+| **Total** | **58** | **14** | **44** |
 
-> **Implemented Starter Titles:** **Sudoku** (Logic & Grid), **Tic Tac Toe** (Board & Strategy), **Solitaire** (Card & Dice), and **Snake** (Arcade & Physics).
+> **Implemented Starter Titles (v0.1.0):** **Sudoku**, **Tic Tac Toe**, **Solitaire**, and **Snake**.
+> **Added in v0.1.5:** **Minesweeper**, **Sliding Puzzle**, **Water Sort**, **Maze Paint**, **Number Slide**, **Number Merge**, **4 in a Row**, **Reversi**, **Memory**, and **Flappy Jump**.
 
 ---
 
@@ -57,9 +58,9 @@ All 58 games standardize on **3-to-5 tier progression** (`EASY`, `MEDIUM`, `HARD
 | 9 | Matching Numbers | Solo | 3–4 | Planned | Grid & Logic |
 | 31 | Cross Sums | Solo | 4–5 | Planned | Grid & Logic |
 | 38 | **Sudoku** | Solo | 5 | **Implemented** | Grid & Logic |
-| 49 | Minesweeper | Solo | 4–5 | Planned | Grid & Logic |
+| 49 | **Minesweeper** | Solo | 4–5 (4 impl.) | **Implemented** | Grid & Logic |
 | 54 | Chess Puzzles | Solo | 4–5 | Planned | Grid & Logic |
-| 58 | Sliding Puzzle | Solo | 4–5 | Planned | Grid & Logic |
+| 58 | **Sliding Puzzle** | Solo | 4–5 (4 impl.) | **Implemented** | Grid & Logic |
 
 ### Sorting & Spatial (10 Games)
 
@@ -67,11 +68,11 @@ All 58 games standardize on **3-to-5 tier progression** (`EASY`, `MEDIUM`, `HARD
 | --: | :-- | :-- | :-- | :-- | :-- |
 | 1 | Nuts and Bolts | Solo | 4–5 | Planned | Grid & Logic |
 | 4 | Pointers | Solo | 4–5 | Planned | Grid & Logic |
-| 5 | Maze Paint | Solo | 3–4 | Planned | Grid & Logic |
+| 5 | **Maze Paint** | Solo | 3–4 (4 impl.) | **Implemented** | Grid & Logic |
 | 10 | Color Blocks | Solo | 3–4 | Planned | Grid & Logic |
 | 13 | Escape | Solo | 4–5 | Planned | Grid & Logic |
 | 15 | Multi-Color Fill | Solo | 4–5 | Planned | Grid & Logic |
-| 17 | Water Sort | Solo | 4–5 | Planned | Grid & Logic |
+| 17 | **Water Sort** | Solo | 4–5 (4 impl.) | **Implemented** | Grid & Logic |
 | 21 | Block Fill | Solo | 4–5 | Planned | Grid & Logic |
 | 34 | Color Connect | Solo | 4–5 | Planned | Grid & Logic |
 | 41 | Tap Match | Solo | 4–5 | Planned | Grid & Logic / Physics (AABB) |
@@ -82,9 +83,9 @@ All 58 games standardize on **3-to-5 tier progression** (`EASY`, `MEDIUM`, `HARD
 | --: | :-- | :-- | :-- | :-- | :-- |
 | 12 | Fruit Merge | Solo | 3 | Planned | Physics & Particle |
 | 20 | Sand Fall | Solo | 3–4 | Planned | Physics & Particle |
-| 30 | Number Merge | Solo | 3–4 | Planned | Grid & Logic |
+| 30 | **Number Merge** | Solo | 3–4 (4 impl.) | **Implemented** | Grid & Logic |
 | 32 | Number Connect | Solo | 3 | Planned | Grid & Logic |
-| 44 | Number Slide | Solo | 3–4 | Planned | Grid & Logic |
+| 44 | **Number Slide** | Solo | 3–4 (4 impl.) | **Implemented** | Grid & Logic |
 
 ### Board & Strategy (10 Games)
 
@@ -93,9 +94,9 @@ All 58 games standardize on **3-to-5 tier progression** (`EASY`, `MEDIUM`, `HARD
 | 11 | Guess the Person | Solo / Vs. Bot / 2P | 3–4 | Planned | Game-Tree Search AI |
 | 19 | Dominoes | Vs. Bot / 2P | 3–4 | Planned | Game-Tree Search AI |
 | 36 | Ludo | Vs. Bot / 2–4P | 3–4 | Planned | Game-Tree Search AI |
-| 40 | Reversi | Vs. Bot / 2P | 4–5 | Planned | Game-Tree Search AI |
+| 40 | **Reversi** | Vs. Bot / 2P | 4–5 (4 impl.) | **Implemented** | Game-Tree Search AI |
 | 42 | Sea Battle | Vs. Bot / 2P | 3–4 | Planned | Grid & Logic / AI |
-| 45 | 4 in a Row | Vs. Bot / 2P | 4–5 | Planned | Game-Tree Search AI |
+| 45 | **4 in a Row** | Vs. Bot / 2P | 4–5 (4 impl.) | **Implemented** | Game-Tree Search AI |
 | 46 | **Tic Tac Toe** | Vs. Bot / 2P | 3–4 (4 impl.) | **Implemented** | Game-Tree Search AI |
 | 47 | Backgammon | Vs. Bot / 2P | 4–5 | Planned | Game-Tree Search AI (Expectiminimax) |
 | 53 | Chess | Vs. Bot / 2P | 5 | Planned | Game-Tree Search AI |
@@ -122,7 +123,7 @@ All 58 games standardize on **3-to-5 tier progression** (`EASY`, `MEDIUM`, `HARD
 | 48 | Word Guess | Solo | 3–4 | Planned | Local Word List |
 | 50 | Hangman | Solo / 2P | 3–4 | Planned | Local Word List |
 | 51 | Sound Memory | Solo | 3–4 | Planned | Android `AudioTrack` Synth |
-| 57 | Memory | Solo / Vs. Bot / 2P | 4–5 | Planned | Grid & Logic / AI |
+| 57 | **Memory** | Solo / Vs. Bot / 2P | 4–5 (4 impl.) | **Implemented** | Grid & Logic / AI |
 
 ### Arcade & Physics (11 Games)
 
@@ -133,7 +134,7 @@ All 58 games standardize on **3-to-5 tier progression** (`EASY`, `MEDIUM`, `HARD
 | 14 | Ball Run | Solo | 3–4 | Planned | Physics & Particle |
 | 16 | Tower | Solo | 3 | Planned | Physics & Particle |
 | 18 | Animal Stack | Solo | 3–4 | Planned | Physics & Particle |
-| 22 | Flappy Jump | Solo | 3 | Planned | Physics & Particle |
+| 22 | **Flappy Jump** | Solo | 3 | **Implemented** | Physics & Particle |
 | 28 | Archery | Solo / Vs. Bot | 3–4 | Planned | Physics & Particle |
 | 29 | Darts | Solo / Vs. Bot / 2P | 3–4 | Planned | Physics & Particle |
 | 43 | Soccer Pool | Vs. Bot / 2P | 3–4 | Planned | Physics & Particle |

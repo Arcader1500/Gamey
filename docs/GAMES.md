@@ -1,13 +1,23 @@
-# Implemented Starter Games
+# Implemented Games
 
-Gamey ships with **4 playable starter mini-games** — one representative title from each of the 4 shared core engines. All four games follow the [**Design System**](DESIGN_SYSTEM.md): each defines a concise `rulesSummary`, renders gameplay pieces using `LocalGamePalette`, emits tactile feedback via `LocalGameHaptics`, uses the shared `GameHud` with a Quick Rules help trigger, and displays `GameDialogShape` terminal dialogs with `Play Again` / `Done`.
+Gamey ships with **14 playable mini-games** covering all **7 categories** from the [58-game blueprint](BLUEPRINT_SUMMARY.md). All games follow the [**Design System**](DESIGN_SYSTEM.md): each defines a concise `rulesSummary`, renders gameplay pieces using `LocalGamePalette`, emits tactile feedback via `LocalGameHaptics`, uses the shared `GameHud` with a Quick Rules help trigger, and displays `GameDialogShape` terminal dialogs with `Play Again` / `Done`.
 
 | Game | ID | Category | Mode | Difficulty Tiers | Engine |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | **Sudoku** | `sudoku` | Logic & Grid | Solo | 5 (`EASY`–`ULTRA_HARD`) | Grid & Logic (`core/engine/grid`) |
+| **Minesweeper** | `minesweeper` | Logic & Grid | Solo | 4 (`EASY`–`EXTRA_HARD`) | Grid & Logic (`core/engine/grid`) |
+| **Sliding Puzzle** | `sliding_puzzle` | Logic & Grid | Solo | 4 (`EASY`–`EXTRA_HARD`) | Grid & Logic (`core/engine/grid`) |
+| **Water Sort** | `water_sort` | Sorting & Spatial | Solo | 4 (`EASY`–`EXTRA_HARD`) | Pure Kotlin stack/undo engine |
+| **Maze Paint** | `maze_paint` | Sorting & Spatial | Solo | 4 (`EASY`–`EXTRA_HARD`) | Grid & Logic (`core/engine/grid`) |
+| **Number Slide** | `number_slide` | Merge & Falling-Block | Solo | 4 (`EASY`–`EXTRA_HARD`) | Grid & Logic (`core/engine/grid`) |
+| **Number Merge** | `number_merge` | Merge & Falling-Block | Solo | 4 (`EASY`–`EXTRA_HARD`) | Grid & Logic (`core/engine/grid`) |
 | **Tic Tac Toe** | `tic_tac_toe` | Board & Strategy | Vs. Bot & Pass & Play | 4 (`EASY`–`EXTRA_HARD`) | Game-Tree Search AI (`core/engine/ai`) |
-| **Snake** | `snake` | Arcade & Physics | Solo | 4 (`EASY`–`EXTRA_HARD`) | Physics & Grid (`core/engine/physics`, `grid`) |
+| **4 in a Row** | `four_in_a_row` | Board & Strategy | Vs. Bot & Pass & Play | 4 (`EASY`–`EXTRA_HARD`) | Game-Tree Search AI (`core/engine/ai`) |
+| **Reversi** | `reversi` | Board & Strategy | Vs. Bot & Pass & Play | 4 (`EASY`–`EXTRA_HARD`) | Game-Tree Search AI (`core/engine/ai`) |
 | **Solitaire** | `solitaire` | Card & Dice | Solo | 4 (`EASY`–`EXTRA_HARD`) | Card & Deck (`core/engine/cards`) |
+| **Memory** | `memory` | Word & Memory | Vs. Bot & Pass & Play | 4 (`EASY`–`EXTRA_HARD`) | Grid & recall-buffer AI |
+| **Snake** | `snake` | Arcade & Physics | Solo | 4 (`EASY`–`EXTRA_HARD`) | Physics & Grid (`core/engine/physics`, `grid`) |
+| **Flappy Jump** | `flappy_jump` | Arcade & Physics | Solo | 3 (`EASY`–`HARD`) | Physics (`core/engine/physics`) |
 
 ---
 
