@@ -17,15 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamey.offline.core.engine.grid.GridDirection
 import com.gamey.offline.core.ui.BurstParticle
+import com.gamey.offline.core.ui.DirectionalTouchPad
 import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
 import com.gamey.offline.core.ui.GameMotion
@@ -329,29 +323,12 @@ fun NumberSlideScreen(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FilledTonalIconButton(onClick = { slide(GridDirection.UP) }, enabled = !isGameOver) {
-                Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Slide up")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                FilledTonalIconButton(onClick = { slide(GridDirection.LEFT) }, enabled = !isGameOver) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Slide left")
-                }
-                Spacer(modifier = Modifier.size(48.dp))
-                FilledTonalIconButton(onClick = { slide(GridDirection.RIGHT) }, enabled = !isGameOver) {
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Slide right")
-                }
-            }
-            FilledTonalIconButton(onClick = { slide(GridDirection.DOWN) }, enabled = !isGameOver) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Slide down")
-            }
-        }
+        DirectionalTouchPad(
+            onDirection = ::slide,
+            enabled = !isGameOver,
+            height = 136.dp,
+            hintText = "Swipe or tap to slide"
+        )
     }
 
     if (hasWon && !winDismissed && !isGameOver) {

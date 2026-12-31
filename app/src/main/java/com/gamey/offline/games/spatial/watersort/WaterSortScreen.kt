@@ -953,56 +953,7 @@ private fun TubeBody(
             )
         }
 
-        // Colorblind-safe number labels overlaid cleanly on each visible liquid band
-        val density = LocalDensity.current
-        val insetPx = with(density) { TubeInnerInset.toPx() }
-        val usableHeightPx = with(density) { TubeHeight.toPx() } - insetPx * 2f
-        val slotHeightPx = usableHeightPx / capacity.coerceAtLeast(1)
-
-        var cursorBottomPx = with(density) { TubeHeight.toPx() } - insetPx
-        visualBands.forEach { (colorId, units) ->
-            val bandHeightPx = units * slotHeightPx
-            val centerYPx = cursorBottomPx - bandHeightPx * 0.5f
-            if (units >= 0.45f) {
-                // Split multi-unit merged bands back into individual readable slot numbers
-                val wholeSlots = units.roundToInt().coerceAtLeast(1)
-                if (wholeSlots == 1) {
-                    val topDp = with(density) { (centerYPx - 8.dp.toPx()).toDp() }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .offset(y = topDp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = (colorId + 1).toString(),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.neutralPieceDark.copy(alpha = 0.85f)
-                        )
-                    }
-                } else {
-                    for (sub in 0 until wholeSlots) {
-                        val subCenterY = cursorBottomPx - (sub + 0.5f) * (bandHeightPx / wholeSlots)
-                        val topDp = with(density) { (subCenterY - 8.dp.toPx()).toDp() }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .offset(y = topDp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = (colorId + 1).toString(),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.neutralPieceDark.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
-                }
-            }
-            cursorBottomPx -= bandHeightPx
-        }
+        // Color bands are rendered cleanly without overlaid numbers.
     }
 }
 

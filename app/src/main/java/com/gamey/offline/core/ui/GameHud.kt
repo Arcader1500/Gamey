@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -61,34 +62,38 @@ fun GameHud(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onExit) {
+            IconButton(
+                onClick = onExit,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Exit",
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(28.dp)
                 )
             }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 4.dp),
+                    .padding(horizontal = 6.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle ?: difficulty.displayName,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -103,11 +108,13 @@ fun GameHud(
                 if (onUndo != null) {
                     IconButton(
                         onClick = onUndo,
-                        enabled = undoEnabled
+                        enabled = undoEnabled,
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Undo,
                             contentDescription = "Undo",
+                            modifier = Modifier.size(26.dp),
                             tint = if (undoEnabled) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
@@ -118,20 +125,28 @@ fun GameHud(
                 }
 
                 if (!rulesSummary.isNullOrBlank()) {
-                    IconButton(onClick = { showRulesDialog = true }) {
+                    IconButton(
+                        onClick = { showRulesDialog = true },
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
                             contentDescription = "Rules",
+                            modifier = Modifier.size(26.dp),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
 
                 if (onRestart != null) {
-                    IconButton(onClick = onRestart) {
+                    IconButton(
+                        onClick = onRestart,
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Restart",
+                            modifier = Modifier.size(28.dp),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }

@@ -75,31 +75,50 @@ class MazePaintEngine(
         grid = MutableGrid.filled(rows, cols, MazeTile.WALL)
 
         // Carve a guaranteed-solvable sliding path from (1,1) using random straight segments.
-        // Because every floor tile lies along the carved trajectory of wall-bouncing/stopping runs,
-        // there is always a valid solution sequence visiting every open cell.
+        // Every turn point protects the wall cell directly past it (`destination + dir`) so later
+        // segments cannot erase the stopping wall—guaranteeing the carved sequence solves the maze.
         val start = CellPos(1, 1)
         grid[start] = MazeTile.PAINTED
+        val protectedWalls = mutableSetOf<CellPos>()
         var current = start
         var lastDir: GridDirection? = null
 
         var segments = 0
         var attempts = 0
-        while (segments < config.walkSteps && attempts < config.walkSteps * 8) {
+        while (segments < config.walkSteps && attempts < config.walkSteps * 14) {
             attempts++
             val candidateDirs = GridDirection.CARDINAL.filter { it != lastDir && it != lastDir?.opposite }
             val dir = candidateDirs[rng.nextInt(candidateDirs.size)]
-            val maxDist = maxStepDistance(current, dir)
-            if (maxDist < 2) continue
 
-            val length = rng.nextInt(2, maxDist + 1)
+            val validLengths = mutableListOf<Int>()
+            var cursor = current
+            var dist = 0
+            while (true) {
+                cursor += dir
+                if (cursor.row !in 1 until (rows - 1) || cursor.col !in 1 until (cols - 1)) break
+                if (cursor in protectedWalls) break
+                dist++
+                val stopCell = cursor + dir
+                val stopBlocked = !grid.isInBounds(stopCell) || grid[stopCell] == MazeTile.WALL
+                if (dist >= 2 && stopBlocked) {
+                    validLengths.add(dist)
+                }
+            }
+            if (validLengths.isEmpty()) continue
+
+            val length = validLengths[rng.nextInt(validLengths.size)]
             val destination = CellPos(current.row + dir.dRow * length, current.col + dir.dCol * length)
+            val stopCell = destination + dir
+            if (grid.isInBounds(stopCell)) {
+                protectedWalls.add(stopCell)
+            }
 
             // Carve from current to destination
-            var cursor = current
+            var carve = current
             repeat(length) {
-                cursor += dir
-                if (grid[cursor] == MazeTile.WALL) {
-                    grid[cursor] = MazeTile.UNPAINTED
+                carve += dir
+                if (grid[carve] == MazeTile.WALL) {
+                    grid[carve] = MazeTile.UNPAINTED
                 }
             }
             current = destination

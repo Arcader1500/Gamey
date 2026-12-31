@@ -339,7 +339,7 @@ private fun GameGridCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(148.dp)
+            .height(168.dp)
             .clip(GameCardShape)
             .clickable(onClick = onClick),
         shape = GameCardShape,
@@ -355,26 +355,26 @@ private fun GameGridCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 18.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(84.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
+                    .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = gameCategoryIcon(game.category),
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(46.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 text = game.title,

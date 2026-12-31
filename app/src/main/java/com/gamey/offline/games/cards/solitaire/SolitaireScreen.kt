@@ -256,7 +256,7 @@ fun SolitaireScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(feltBg)
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -282,11 +282,11 @@ fun SolitaireScreen(
                     .weight(1f)
                     .onSizeChanged { playAreaSize = it }
             ) {
-                val gap = 5.dp
-                val cardWidth = ((maxWidth - gap * 6) / 7).coerceAtMost(72.dp)
-                val cardHeight = cardWidth * 1.42f
-                val faceDownStep = (cardHeight * 0.16f).coerceIn(8.dp, 14.dp)
-                val faceUpStep = (cardHeight * 0.28f).coerceIn(18.dp, 28.dp)
+                val gap = 3.dp
+                val cardWidth = ((maxWidth - gap * 6) / 7).coerceAtMost(112.dp)
+                val cardHeight = cardWidth * 1.48f
+                val faceDownStep = (cardHeight * 0.16f).coerceIn(10.dp, 18.dp)
+                val faceUpStep = (cardHeight * 0.29f).coerceIn(22.dp, 36.dp)
 
                 Column(
                     modifier = Modifier
@@ -355,7 +355,7 @@ fun SolitaireScreen(
                             }
                         )
 
-                        Spacer(modifier = Modifier.width(cardWidth))
+                        Spacer(modifier = Modifier.weight(1f))
 
                         // 4 Foundations
                         for (fIndex in 0 until 4) {
@@ -891,6 +891,9 @@ private fun CardFaceView(
         Modifier
     }
 
+    val rankFontSp = (width.value * 0.24f).coerceIn(11f, 20f).sp
+    val cornerSuitSp = (width.value * 0.21f).coerceIn(10f, 18f).sp
+    val centerSuitSp = (width.value * 0.44f).coerceIn(20f, 40f).sp
     Box(
         modifier = modifier
             .size(width, height)
@@ -904,7 +907,7 @@ private fun CardFaceView(
             .background(cardFaceBg)
             .border(borderWidth, borderColor, shape)
             .then(clickModifier)
-            .padding(horizontal = 3.dp, vertical = 2.dp)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -914,19 +917,19 @@ private fun CardFaceView(
             Text(
                 text = card.rank.label,
                 color = inkColor,
-                fontSize = 11.sp,
+                fontSize = rankFontSp,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
                 text = card.suit.symbol,
                 color = inkColor,
-                fontSize = 10.sp
+                fontSize = cornerSuitSp
             )
         }
         Text(
             text = card.suit.symbol,
             color = inkColor,
-            fontSize = 20.sp,
+            fontSize = centerSuitSp,
             textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.Center)
         )

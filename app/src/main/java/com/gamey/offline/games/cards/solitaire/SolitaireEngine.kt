@@ -244,6 +244,7 @@ class SolitaireEngine(
 
     fun canPlaceOnFoundation(card: Card, foundationIndex: Int): Boolean {
         if (foundationIndex !in 0..3) return false
+        if (card.suit != FOUNDATION_HINTS[foundationIndex]) return false
         val pile = foundations[foundationIndex]
         return if (pile.isEmpty()) {
             card.rank == Rank.ACE
@@ -346,8 +347,9 @@ class SolitaireEngine(
         if (!canPlaceOnTableau(cards, toColumn)) return false
 
         saveUndoSnapshot()
+        val moving = slice.toList()
         repeat(cards.size) { src.removeAt(src.lastIndex) }
-        tableau[toColumn].addAll(slice.toList())
+        tableau[toColumn].addAll(moving)
         if (src.isNotEmpty() && !src.last().faceUp) {
             src[src.lastIndex] = src.last().copy(faceUp = true)
             score += 5L

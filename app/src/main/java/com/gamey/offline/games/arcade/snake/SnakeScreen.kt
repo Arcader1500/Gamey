@@ -26,16 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Gamepad
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +60,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.gamey.offline.core.engine.grid.GridDirection
 import com.gamey.offline.core.ui.BurstParticle
+import com.gamey.offline.core.ui.DirectionalTouchPad
 import com.gamey.offline.core.ui.GameDialogShape
 import com.gamey.offline.core.ui.GameHud
 import com.gamey.offline.core.ui.GameMotion
@@ -92,7 +87,6 @@ fun SnakeScreen(
     var prevSnapshot by remember(engine) { mutableStateOf(snapshot) }
     var interpT by remember(engine) { mutableFloatStateOf(1f) }
     var bestScore by remember(difficulty) { mutableLongStateOf(0L) }
-    var showDpad by remember { mutableStateOf(true) }
     var recordedRun by remember(engine) { mutableStateOf(false) }
     var particles by remember(engine) { mutableStateOf<List<BurstParticle>>(emptyList()) }
     var boardSize by remember { mutableStateOf(IntSize.Zero) }
@@ -252,13 +246,6 @@ fun SnakeScreen(
                 rulesSummary = SnakeGame.rulesSummary,
                 onRestart = { restart() },
                 actions = {
-                    IconButton(onClick = { showDpad = !showDpad }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Gamepad,
-                            contentDescription = "Toggle D-Pad",
-                            tint = if (showDpad) colorScheme.primary else colorScheme.onSurfaceVariant
-                        )
-                    }
                     IconButton(
                         onClick = {
                             engine.togglePause()
@@ -478,7 +465,7 @@ fun SnakeScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = if (snapshot.status == SnakeStatus.READY) "Swipe or tap D-pad" else "Paused",
+                                    text = if (snapshot.status == SnakeStatus.READY) "Swipe anywhere to steer" else "Paused",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = colorScheme.onSurface
                                 )
@@ -495,10 +482,13 @@ fun SnakeScreen(
                 }
             }
 
-            if (showDpad) {
-                Spacer(modifier = Modifier.height(10.dp))
-                CompactDpad(onDirection = ::onDirection)
-            }
+            Spacer(modifier = Modifier.height(6.dp))
+            DirectionalTouchPad(
+                onDirection = ::onDirection,
+                enabled = snapshot.status != SnakeStatus.GAME_OVER && snapshot.status != SnakeStatus.WON,
+                height = 148.dp,
+                hintText = "Swipe or tap to steer"
+            )
         }
     }
 
@@ -527,44 +517,6 @@ fun SnakeScreen(
                     Text("Done")
                 }
             }
-        )
-    }
-}
-
-@Composable
-private fun CompactDpad(onDirection: (GridDirection) -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        DpadButton(Icons.Rounded.KeyboardArrowUp, "Up") { onDirection(GridDirection.UP) }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DpadButton(Icons.Rounded.KeyboardArrowLeft, "Left") { onDirection(GridDirection.LEFT) }
-            Spacer(modifier = Modifier.width(36.dp))
-            DpadButton(Icons.Rounded.KeyboardArrowRight, "Right") { onDirection(GridDirection.RIGHT) }
-        }
-        DpadButton(Icons.Rounded.KeyboardArrowDown, "Down") { onDirection(GridDirection.DOWN) }
-    }
-}
-
-@Composable
-private fun DpadButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit
-) {
-    FilledTonalIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(50.dp),
-        shape = CircleShape
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            modifier = Modifier.size(28.dp)
         )
     }
 }
